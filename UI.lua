@@ -19,7 +19,7 @@ local SKULL = "|TInterface\\TargetingFrame\\UI-TargetingFrame-Skull:14:14|t"
 local COIN = "|T" .. ns.REAL_ICON .. ":12:12|t"
 local TICK = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14|t"
 
-local popout, bossPanel, minimapButton, iconLibrary
+local popout, bossPanel, minimapButton, iconLibrary, minimapCheckbox
 local rows, bossLines = {}, {}
 local shownDungeon
 
@@ -154,7 +154,8 @@ local function footerText()
     local lines = {}
     local owned, cap = ns.RealsOwned()
     if owned then
-        lines[#lines + 1] = "Tarnished Undermine Reals: " .. owned .. (cap and ("/" .. cap) or "")
+        local color = owned > 125 and "|cffff4040" or owned >= 100 and "|cffffff00" or "|cff19ff19"
+        lines[#lines + 1] = "Tarnished Undermine Reals: " .. color .. owned .. (cap and ("/" .. cap) or "") .. "|r"
         if cap and owned >= cap then
             lines[#lines + 1] = "|cffff4040You cannot carry more. Spend some at Pix Xizzix in Booty Bay.|r"
         end
@@ -301,13 +302,41 @@ end
 
 function ns.UpdateMinimapButton()
     local hide = ns.db.minimap.hide
+    if minimapCheckbox then
+        minimapCheckbox:SetChecked(not hide)
+    end
     if not iconLibrary then
-        minimapButton:SetShown(not hide)
+        if minimapButton then
+            minimapButton:SetShown(not hide)
+        end
     elseif hide then
         iconLibrary:Hide(TITLE)
     else
         iconLibrary:Show(TITLE)
     end
+end
+
+function ns.RegisterOptions()
+    local panel = CreateFrame("Frame", "SavedDungeonsOptions")
+    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText(TITLE)
+    minimapCheckbox = CreateFrame("CheckButton", "SavedDungeonsMinimapCheckbox", panel, "UICheckButtonTemplate")
+    minimapCheckbox:SetPoint("TOPLEFT", 16, -54)
+    minimapCheckbox:SetSize(24, 24)
+    minimapCheckbox:SetChecked(not ns.db.minimap.hide)
+    local label = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    label:SetPoint("LEFT", minimapCheckbox, "RIGHT", 4, 0)
+    label:SetText("Show minimap icon")
+    minimapCheckbox:SetScript("OnClick", function(self)
+        ns.db.minimap.hide = not self:GetChecked()
+        ns.UpdateMinimapButton()
+    end)
+    panel:SetScript("OnShow", function()
+        minimapCheckbox:SetChecked(not ns.db.minimap.hide)
+    end)
+    local category = Settings.RegisterCanvasLayoutCategory(panel, TITLE)
+    Settings.RegisterAddOnCategory(category)
 end
 
 local function createOwnMinimapButton()

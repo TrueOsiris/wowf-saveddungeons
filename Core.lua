@@ -64,7 +64,7 @@ local function stillValid(expiry)
 end
 
 function ns.IsKilled(boss)
-    return stillValid(char.kills[boss.id])
+    return stillValid(char.kills[boss.id]) or stillValid(char.savedKills[boss.id])
 end
 
 function ns.IsRealLooted(boss)
@@ -95,6 +95,40 @@ function ns.Progress(dungeon)
         end
     end
     return killed, total, realsLooted, realsTotal
+end
+
+function ns.SyncSavedInstances()
+    wipe(char.savedKills)
+    local reset = nextReset()
+    for index = 1, GetNumSavedInstances() do
+        local name, _, seconds, _, locked, _, _, isRaid, _, _, encounters, _, _, instanceID =
+            GetSavedInstanceInfo(index)
+        seconds, encounters = plain(seconds), plain(encounters)
+        if plain(locked) == true and plain(isRaid) == false
+            and type(seconds) == "number" and seconds > 0 and type(encounters) == "number" then
+            local candidates = {}
+            for _, dungeon in ipairs(ns.dungeons) do
+                if (dungeon.instance and dungeon.instance == plain(instanceID))
+                    or normalize(dungeon.name) == normalize(plain(name)) then
+                    candidates[#candidates + 1] = dungeon
+                end
+            end
+            local expiry = math.min(GetServerTime() + seconds, reset)
+            for encounter = 1, encounters do
+                local bossName, _, killed = GetSavedInstanceEncounterInfo(index, encounter)
+                if plain(killed) == true then
+                    for _, dungeon in ipairs(candidates) do
+                        for _, boss in ipairs(dungeon.bosses) do
+                            if normalize(boss.name) == normalize(plain(bossName)) then
+                                char.savedKills[boss.id] = expiry
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    ns.Refresh()
 end
 
 function ns.DungeonsForLevel(level)
@@ -233,6 +267,7 @@ function handlers.ADDON_LOADED(name)
     ensureTable(db, "minimap")
     ensureTable(char, "kills")
     ensureTable(char, "reals")
+    ensureTable(char, "savedKills")
     dropExpired(char.kills)
     dropExpired(char.reals)
     ns.db = db
@@ -241,11 +276,15 @@ end
 -- At login every addon is loaded, so a minimap button library another addon brings is there.
 function handlers.PLAYER_LOGIN()
     ns.CreateMinimapButton()
+    ns.RegisterOptions()
 end
 
 function handlers.PLAYER_ENTERING_WORLD()
     realsOwned = ns.RealsOwned() or realsOwned
+    RequestRaidInfo()
 end
+
+handlers.UPDATE_INSTANCE_INFO = ns.SyncSavedInstances
 
 function handlers.ENCOUNTER_END(encounterID, name, _, _, success)
     success = plain(success)
@@ -306,6 +345,7 @@ function handlers.CURRENCY_DISPLAY_UPDATE(currencyID)
         end
         wipe(realSlots)
     end
+    ns.Refresh()
 end
 
 frame:SetScript("OnEvent", function(_, event, ...)
@@ -326,6 +366,7 @@ SlashCmdList.SAVEDDUNGEONS = function(message)
     elseif command == "reset" then
         wipe(char.kills)
         wipe(char.reals)
+        wipe(char.savedKills)
         ns.Refresh()
         print("SavedDungeons: today's boss kills and Reals are forgotten for this character.")
     else
