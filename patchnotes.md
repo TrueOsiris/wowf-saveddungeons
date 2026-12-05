@@ -3,6 +3,10 @@
 Every change to SavedDungeons gets its own version. The last number goes up by
 one each time.
 
+## 1.1.17
+
+- Added screenshots of the dungeon and boss lists to the README.
+
 ## 1.1.16
 
 - Dungeon names turn yellow after a boss is killed and grey when all counted

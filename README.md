@@ -9,6 +9,11 @@ Which dungeons are right for your level, which bosses did you already kill
 today, and where is a Tarnished Undermine Real still waiting for you?
 SavedDungeons answers that when you move your mouse over its icon.
 
+## Example
+
+![Dungeon progress list](img/dungeon-list.png)
+![Boss progress for Stratholme: Living](img/boss-list.png)
+
 ## What you see
 
 Move your mouse over the SavedDungeons icon, on the minimap or on Titan Panel.
