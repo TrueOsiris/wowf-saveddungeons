@@ -24,7 +24,7 @@ Move your mouse over a dungeon and its bosses appear beside the list:
 - **Green:** this boss is still alive for you today.
 - **A coin:** this boss gives a Real, once a day. A number in front of the coin
   means it gives more than one.
-- **A coin with a green tick:** you collected that Real today.
+- **A coin with a yellow tick:** you collected that Real today.
 
 Rare and optional bosses are in the list but are not counted, so a dungeon can
 be complete without them.
@@ -58,7 +58,9 @@ turn the minimap button off.
 | `/saveddungeons minimap` | Shows or hides the minimap button. |
 | `/saveddungeons reset` | Forgets today's kills and Reals for this character. |
 
-You can drag the minimap button around the minimap.
+You can drag the minimap button around the minimap. If a minimap addon such as
+SexyMap only shows addon buttons while your mouse is over the minimap, the
+SavedDungeons button does the same.
 
 ## Installation
 

@@ -17,9 +17,9 @@ local ALIVE_COLOR = { 0.1, 1, 0.1 }
 local PLAIN_COLOR = { 1, 1, 1 }
 local SKULL = "|TInterface\\TargetingFrame\\UI-TargetingFrame-Skull:14:14|t"
 local COIN = "|T" .. ns.REAL_ICON .. ":12:12|t"
-local TICK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t"
+local TICK = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14|t"
 
-local popout, bossPanel, minimapButton
+local popout, bossPanel, minimapButton, iconLibrary
 local rows, bossLines = {}, {}
 local shownDungeon
 
@@ -300,14 +300,24 @@ local function dragMinimapButton()
 end
 
 function ns.UpdateMinimapButton()
-    minimapButton:SetShown(not ns.db.minimap.hide)
+    local hide = ns.db.minimap.hide
+    if not iconLibrary then
+        minimapButton:SetShown(not hide)
+    elseif hide then
+        iconLibrary:Hide(TITLE)
+    else
+        iconLibrary:Show(TITLE)
+    end
 end
 
-function ns.CreateMinimapButton()
+local function createOwnMinimapButton()
     minimapButton = CreateFrame("Button", "SavedDungeonsMinimapButton", Minimap)
     minimapButton:SetSize(31, 31)
+    -- Fixed, or the button can end up behind the minimap when another addon moves the minimap.
     minimapButton:SetFrameStrata("MEDIUM")
+    minimapButton:SetFixedFrameStrata(true)
     minimapButton:SetFrameLevel(8)
+    minimapButton:SetFixedFrameLevel(true)
     minimapButton:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
 
     local icon = minimapButton:CreateTexture(nil, "BACKGROUND")
@@ -333,6 +343,17 @@ function ns.CreateMinimapButton()
         end
     end)
     placeMinimapButton()
+end
+
+-- Most setups have LibDBIcon, the library nearly every addon makes its minimap button with.
+-- A button made by it is one that minimap addons such as SexyMap know how to place and show.
+function ns.CreateMinimapButton()
+    iconLibrary = LibStub and LibStub("LibDBIcon-1.0", true)
+    if iconLibrary then
+        iconLibrary:Register(TITLE, { icon = ns.REAL_ICON, OnEnter = showPopoutAt }, ns.db.minimap)
+    else
+        createOwnMinimapButton()
+    end
     ns.UpdateMinimapButton()
 end
 

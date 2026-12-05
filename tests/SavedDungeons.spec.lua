@@ -17,7 +17,7 @@ local methods = {}
 for _, name in ipairs({
     "SetBackdrop", "SetBackdropColor", "SetBackdropBorderColor", "SetFrameStrata", "SetFrameLevel",
     "SetClampedToScreen", "EnableMouse", "SetHighlightTexture", "SetJustifyH", "SetTexture",
-    "RegisterForDrag",
+    "RegisterForDrag", "SetFixedFrameStrata", "SetFixedFrameLevel",
 }) do
     methods[name] = function() end
 end
@@ -131,6 +131,24 @@ local function start(options)
     Titan_G, TitanUtils_ButtonName, TitanPanelButton_OnLoad = nil, nil, nil
     TitanPanelButton_OnEnter, TitanPanelButton_OnClick, Titan_Menu = nil, nil, nil
     TitanPanelSavedDungeonsButton = nil
+    SavedDungeonsMinimapButton, LibDBIcon10_SavedDungeons, LibStub = nil, nil, nil
+    if options.iconLibrary then
+        -- LibDBIcon as far as the addon uses it: it makes the button and shows or hides it.
+        local library = {}
+        function library:Register(name, object, db)
+            assert(object.icon, "the library refuses a button without an icon")
+            local button = CreateFrame("Button", "LibDBIcon10_" .. name, Minimap)
+            button.dataObject = object
+            button:SetScript("OnEnter", function(self) object.OnEnter(self) end)
+            button:SetShown(not db.hide)
+        end
+        function library:Show(name) _G["LibDBIcon10_" .. name]:Show() end
+        function library:Hide(name) _G["LibDBIcon10_" .. name]:Hide() end
+        LibStub = function(name, silent)
+            assert(silent, "a missing library must not raise an error")
+            return name == "LibDBIcon-1.0" and library or nil
+        end
+    end
     if options.titan then
         titan = { queued = {} }
         Titan_G = { plugins = {} }
@@ -155,9 +173,11 @@ local function start(options)
         assert(loadfile(file))("SavedDungeons", ns)
     end
     fire("ADDON_LOADED", "SavedDungeons")
+    fire("PLAYER_LOGIN")
     fire("PLAYER_ENTERING_WORLD")
     -- The minimap sits in the top right corner of the screen.
-    SavedDungeonsMinimapButton.centerX, SavedDungeonsMinimapButton.centerY = 1750, 950
+    local button = SavedDungeonsMinimapButton or LibDBIcon10_SavedDungeons
+    button.centerX, button.centerY = 1750, 950
     return ns
 end
 
@@ -410,10 +430,10 @@ do
     local name, real = bossLine("Lord Incendius")
     assert(name.text:find("UI%-TargetingFrame%-Skull"), "a killed boss gets a skull behind its name")
     assert(name.color[1] == 1 and name.color[2] == 0.5 and name.color[3] == 0, "killed is orange")
-    assert(real.text:find("ReadyCheck%-Ready"), "its Real is ticked")
+    assert(real.text:find("UI%-CheckBox%-Check"), "its Real gets the yellow tick")
     name, real = bossLine("Bael'Gar")
     assert(not name.text:find("Skull") and name.color[2] == 1 and name.color[1] < 0.5, "alive is green")
-    assert(real.text:find("tarnished%-undermine%-real") and not real.text:find("ReadyCheck"))
+    assert(real.text:find("tarnished%-undermine%-real") and not real.text:find("CheckBox"))
     name, real = bossLine("High Interrogator Gerstahn")
     assert(name.text:find("Skull") and real.text == "")
     assert(bossLine("Panzor the Invincible").text:find("%(rare%)"))
@@ -450,6 +470,25 @@ do
     fresh({ level = 5 })
     hover(SavedDungeonsMinimapButton)
     assert(SavedDungeonsPopout.shown and SavedDungeonsPopout.empty.shown)
+end
+
+-- Where the usual minimap button library is loaded, the button is made through it, so that
+-- minimap addons treat it like every other addon's button.
+do
+    fresh({ iconLibrary = true })
+    local button = LibDBIcon10_SavedDungeons
+    assert(button and not SavedDungeonsMinimapButton)
+    assert(button.dataObject.icon:find("tarnished%-undermine%-real%.png"))
+    hover(button)
+    assert(SavedDungeonsPopout.shown and SavedDungeonsPopout.owner == button)
+    assert(rowFor("Blackrock Depths"))
+
+    SlashCmdList.SAVEDDUNGEONS("minimap")
+    assert(not button.shown)
+    start({ iconLibrary = true })
+    assert(not LibDBIcon10_SavedDungeons.shown, "a hidden minimap button stays hidden after a reload")
+    SlashCmdList.SAVEDDUNGEONS("minimap")
+    assert(LibDBIcon10_SavedDungeons.shown)
 end
 
 -- Titan Panel: an icon with the title, and the same list on hover.

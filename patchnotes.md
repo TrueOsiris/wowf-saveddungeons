@@ -3,6 +3,15 @@
 Every change to SavedDungeons gets its own version. The last number goes up by
 one each time.
 
+## 0.1.3
+
+- The minimap button could fail to show up when a minimap addon such as SexyMap
+  is used. It is now made the same way as other addons' minimap buttons, so it
+  appears among them and follows the same rules, for example showing only
+  while your mouse is over the minimap.
+- The tick for a Real you already collected today is now yellow instead of
+  green.
+
 ## 0.1.2
 
 First version.

@@ -236,6 +236,10 @@ function handlers.ADDON_LOADED(name)
     dropExpired(char.kills)
     dropExpired(char.reals)
     ns.db = db
+end
+
+-- At login every addon is loaded, so a minimap button library another addon brings is there.
+function handlers.PLAYER_LOGIN()
     ns.CreateMinimapButton()
 end
 
