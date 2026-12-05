@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: SavedDungeons
+## Notes: Lists the dungeons for your level, the bosses you killed today and the Tarnished Undermine Reals you collected.
+## Author: TrueOsiris
+## Version: 0.1.2
+## SavedVariables: SavedDungeonsDB
+## SavedVariablesPerCharacter: SavedDungeonsCharDB
+## OptionalDeps: Titan
+## IconTexture: Interface\AddOns\SavedDungeons\img\tarnished-undermine-real.png
+
+Data.lua
+Core.lua
+UI.lua

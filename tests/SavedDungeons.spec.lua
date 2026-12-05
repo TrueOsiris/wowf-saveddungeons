@@ -1,0 +1,497 @@
+-- Run from the addon folder with Lua 5.1: lua tests\SavedDungeons.spec.lua
+
+local INCENDIUS = "Creature-0-1-230-0-9017-0000000001"
+local THAURISSAN = "Creature-0-1-230-0-9019-0000000002"
+local GERSTAHN = "Creature-0-1-230-0-9018-0000000003"
+local PANZOR = "Creature-0-1-230-0-8923-0000000004"
+local ANUBSHIAH = "Creature-0-1-230-0-9031-0000000005"
+-- Stands for a value the game hides from addons inside an instance.
+local SECRET = {}
+
+local serverTime, uptime, untilReset, playerLevel, realsOwned
+local units, loot, printed, titan
+local frames
+
+-- A stand-in for the game's frames. Calling a method it does not know fails the test.
+local methods = {}
+for _, name in ipairs({
+    "SetBackdrop", "SetBackdropColor", "SetBackdropBorderColor", "SetFrameStrata", "SetFrameLevel",
+    "SetClampedToScreen", "EnableMouse", "SetHighlightTexture", "SetJustifyH", "SetTexture",
+    "RegisterForDrag",
+}) do
+    methods[name] = function() end
+end
+function methods:SetScript(name, handler) self.scripts[name] = handler end
+function methods:GetScript(name) return self.scripts[name] end
+function methods:RegisterEvent(event) self.events[event] = true end
+function methods:UnregisterEvent(event) self.events[event] = nil end
+function methods:Show()
+    if not self.shown then
+        self.shown = true
+        if self.scripts.OnShow then self.scripts.OnShow(self) end
+    end
+end
+function methods:Hide()
+    if self.shown then
+        self.shown = false
+        if self.scripts.OnHide then self.scripts.OnHide(self) end
+    end
+end
+function methods:SetShown(shown) if shown then self:Show() else self:Hide() end end
+function methods:IsShown() return self.shown end
+function methods:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
+function methods:IsMouseOver() return self.mouseOver end
+function methods:SetText(text) self.text = text end
+function methods:GetStringWidth() return #(self.text or "") end
+function methods:SetTextColor(r, g, b) self.color = { r, g, b } end
+function methods:SetPoint(...) self.points[#self.points + 1] = { ... } end
+function methods:ClearAllPoints() self.points = {} end
+function methods:SetSize(width, height) self.width, self.height = width, height end
+function methods:SetWidth(width) self.width = width end
+function methods:SetHeight(height) self.height = height end
+function methods:GetWidth() return self.width end
+function methods:GetHeight() return self.height end
+function methods:GetRight() return self.right end
+function methods:GetCenter() return self.centerX, self.centerY end
+function methods:GetEffectiveScale() return 1 end
+function methods:SetScale(scale) self.scale = scale end
+local function widget(kind, name, parent)
+    local result = setmetatable({
+        kind = kind, name = name, parent = parent, shown = true,
+        scripts = {}, events = {}, points = {}, texts = {},
+    }, { __index = methods })
+    frames[#frames + 1] = result
+    return result
+end
+function methods:CreateTexture() return widget("Texture", nil, self) end
+function methods:CreateFontString()
+    local text = widget("FontString", nil, self)
+    self.texts[#self.texts + 1] = text
+    return text
+end
+
+function CreateFrame(kind, name, parent, template)
+    local frame = widget(kind, name, parent)
+    if name then _G[name] = frame end
+    if template == "TitanPanelComboTemplate" then TitanPanelButton_OnLoad(frame) end
+    return frame
+end
+
+function issecretvalue(value) return value == SECRET end
+function GetServerTime() return serverTime end
+function GetTime() return uptime end
+C_DateAndTime = { GetSecondsUntilDailyReset = function() return untilReset end }
+C_CurrencyInfo = {
+    GetCurrencyInfo = function(id)
+        assert(id == 3469)
+        return { quantity = realsOwned, maxQuantity = 165 }
+    end,
+}
+C_AddOns = { GetAddOnMetadata = function() return "0.1.2" end }
+function UnitLevel() return playerLevel end
+function UnitGUID(unit) return units[unit] and units[unit].guid end
+function UnitIsDead(unit) return units[unit] and units[unit].dead end
+function GetNumLootItems() return loot.count end
+function GetLootSlotInfo(slot)
+    local item = loot[slot]
+    if item then return "icon", "name", item.quantity, item.currency end
+end
+function GetLootSlotLink(slot) return loot[slot] and loot[slot].link end
+function GetLootSourceInfo(slot) return unpack(loot[slot].sources) end
+function strsplit(separator, text)
+    local parts = {}
+    for part in (text .. separator):gmatch("(.-)%" .. separator) do parts[#parts + 1] = part end
+    return unpack(parts)
+end
+function wipe(t)
+    for key in pairs(t) do t[key] = nil end
+    return t
+end
+local realPrint = print
+function print(...)
+    if printed then printed[#printed + 1] = ... else realPrint(...) end
+end
+
+local function fire(event, ...)
+    for _, frame in ipairs(frames) do
+        if frame.events[event] then frame.scripts.OnEvent(frame, event, ...) end
+    end
+end
+
+-- Start the addon as the game would at login. Saved data carries over unless cleared first.
+local function start(options)
+    options = options or {}
+    serverTime, uptime, untilReset, playerLevel, realsOwned = 1000000, 500, 3600, options.level or 60, 10
+    units, loot, printed, frames, titan = {}, { count = 0 }, {}, {}, nil
+    SlashCmdList = {}
+    UIParent = widget("Frame", "UIParent")
+    UIParent.width, UIParent.height, UIParent.right = 1920, 1080, 1920
+    Minimap = widget("Frame", "Minimap", UIParent)
+    Minimap.width, Minimap.centerX, Minimap.centerY = 140, 1800, 1000
+    Titan_G, TitanUtils_ButtonName, TitanPanelButton_OnLoad = nil, nil, nil
+    TitanPanelButton_OnEnter, TitanPanelButton_OnClick, Titan_Menu = nil, nil, nil
+    TitanPanelSavedDungeonsButton = nil
+    if options.titan then
+        titan = { queued = {} }
+        Titan_G = { plugins = {} }
+        TitanUtils_ButtonName = function(id) return "TitanPanel" .. id .. "Button" end
+        TitanPanelButton_OnLoad = function(frame) titan.queued[#titan.queued + 1] = frame end
+        -- What Titan does for a plugin that brings its own popup: place it, then show it.
+        TitanPanelButton_OnEnter = function(frame)
+            local display = frame.registry.tooltipDisplayFrame
+            display:SetPoint("TOPLEFT", frame.name, "BOTTOMLEFT", 0, 0)
+            display:SetScale(0.9)
+            display:Show()
+        end
+        TitanPanelButton_OnClick = function(_, button) titan.clicked = button end
+        Titan_Menu = {
+            AddSelectorGeneric = function(_, label, isSelected, setSelected)
+                titan.menu = { label = label, isSelected = isSelected, setSelected = setSelected }
+            end,
+        }
+    end
+    local ns = {}
+    for _, file in ipairs({ "Data.lua", "Core.lua", "UI.lua" }) do
+        assert(loadfile(file))("SavedDungeons", ns)
+    end
+    fire("ADDON_LOADED", "SavedDungeons")
+    fire("PLAYER_ENTERING_WORLD")
+    -- The minimap sits in the top right corner of the screen.
+    SavedDungeonsMinimapButton.centerX, SavedDungeonsMinimapButton.centerY = 1750, 950
+    return ns
+end
+
+local function fresh(options)
+    SavedDungeonsDB, SavedDungeonsCharDB = nil, nil
+    return start(options)
+end
+
+local function dungeon(ns, name)
+    for _, entry in ipairs(ns.dungeons) do
+        if entry.name == name then return entry end
+    end
+    error("no dungeon named " .. name)
+end
+
+local function boss(ns, dungeonName, name)
+    for _, entry in ipairs(dungeon(ns, dungeonName).bosses) do
+        if entry.name == name then return entry end
+    end
+    error("no boss named " .. name)
+end
+
+local function names(dungeons)
+    local found = {}
+    for _, entry in ipairs(dungeons) do found[entry.name] = true end
+    return found
+end
+
+local function realDrop(guid, quantity)
+    return { currency = 3469, quantity = quantity, sources = { guid, quantity } }
+end
+
+local function openLoot(...)
+    loot = { count = select("#", ...), ... }
+    fire("LOOT_READY")
+    fire("LOOT_OPENED")
+end
+
+local function hover(frame)
+    frame.mouseOver = true
+    frame.scripts.OnEnter(frame)
+end
+
+local function rowFor(name)
+    for _, frame in ipairs(frames) do
+        if frame.parent == SavedDungeonsPopout and frame.kind == "Button" and frame.shown
+            and frame.dungeon and frame.dungeon.name == name then
+            return frame
+        end
+    end
+end
+
+-- A boss's line in the side panel: its name, and what it says about the Real.
+local function bossLine(name)
+    local texts = SavedDungeonsBossPanel.texts
+    for index, text in ipairs(texts) do
+        if text.shown and text.text and text.text:sub(1, #name) == name then
+            return text, texts[index + 1]
+        end
+    end
+end
+
+-- The data: the addon finds a boss by NPC or encounter, so neither may belong to two bosses.
+do
+    local ns = fresh()
+    local npcs, encounters = {}, {}
+    for _, entry in ipairs(ns.dungeons) do
+        assert(entry.min <= entry.max, entry.name)
+        for _, b in ipairs(entry.bosses) do
+            assert(#b.npcs > 0, b.name .. " has no NPC")
+            for _, npc in ipairs(b.npcs) do
+                assert(not npcs[npc], "NPC " .. npc .. " is listed twice")
+                npcs[npc] = true
+            end
+            for _, encounter in ipairs(b.enc or {}) do
+                assert(not encounters[encounter], "encounter " .. encounter .. " is listed twice")
+                encounters[encounter] = true
+            end
+        end
+    end
+end
+
+-- Only the dungeons whose level range holds the character's level are listed.
+do
+    local ns = fresh()
+    local at60, at20 = names(ns.DungeonsForLevel(60)), names(ns.DungeonsForLevel(20))
+    assert(at60["Blackrock Depths"] and at60["Scholomance"] and not at60["The Deadmines"])
+    assert(at20["The Deadmines"] and not at20["Blackrock Depths"])
+    assert(#ns.DungeonsForLevel(5) == 0)
+end
+
+-- Rare and optional bosses are left out of the count, and the Ring of Law is one fight.
+do
+    local ns = fresh()
+    local killed, total, realsLooted, realsTotal = ns.Progress(dungeon(ns, "Blackrock Depths"))
+    assert(killed == 0 and total == 19, "Blackrock Depths counts 19 bosses, got " .. total)
+    assert(realsLooted == 0 and realsTotal == 11)
+
+    units.target = { guid = PANZOR, dead = true }
+    fire("PLAYER_TARGET_CHANGED")
+    assert(ns.IsKilled(boss(ns, "Blackrock Depths", "Panzor the Invincible")))
+    assert(ns.Progress(dungeon(ns, "Blackrock Depths")) == 0, "a rare boss must not be counted")
+
+    units.target = { guid = ANUBSHIAH, dead = true }
+    fire("PLAYER_TARGET_CHANGED")
+    assert(ns.IsKilled(boss(ns, "Blackrock Depths", "Ring of Law")))
+    assert(ns.Progress(dungeon(ns, "Blackrock Depths")) == 1)
+end
+
+-- A Real counts once it is taken from the boss's loot, and until the daily reset.
+do
+    local ns = fresh()
+    local incendius = boss(ns, "Blackrock Depths", "Lord Incendius")
+    openLoot({ link = "|Hitem:11766::|h[Flameweave Cuffs]|h", quantity = 1, sources = { INCENDIUS, 1 } },
+        realDrop(INCENDIUS, 1))
+    assert(not ns.IsRealLooted(incendius), "seeing the Real is not having it")
+    fire("LOOT_SLOT_CLEARED", 1)
+    assert(not ns.IsRealLooted(incendius), "taking another item is not taking the Real")
+    fire("LOOT_SLOT_CLEARED", 2)
+    assert(ns.IsRealLooted(incendius) and ns.IsKilled(incendius))
+    local killed, _, realsLooted = ns.Progress(dungeon(ns, "Blackrock Depths"))
+    assert(killed == 1 and realsLooted == 1)
+
+    serverTime = serverTime + untilReset - 1
+    assert(ns.IsRealLooted(incendius))
+    serverTime = serverTime + 1
+    assert(not ns.IsRealLooted(incendius) and not ns.IsKilled(incendius), "the daily reset clears it")
+end
+
+-- The Real as an item link, and a boss that gives more than one.
+do
+    local ns = fresh()
+    openLoot({ link = "|Hitem:226404::|h[Tarnished Undermine Real]|h", quantity = 2, sources = { THAURISSAN, 2 } })
+    fire("LOOT_SLOT_CLEARED", 1)
+    local _, _, realsLooted = ns.Progress(dungeon(ns, "Blackrock Depths"))
+    assert(realsLooted == 2)
+end
+
+-- Loot the game hides from addons is skipped, not read as a Real.
+do
+    local ns = fresh()
+    openLoot({ currency = SECRET, link = SECRET, quantity = SECRET, sources = { INCENDIUS, 1 } })
+    fire("LOOT_SLOT_CLEARED", 1)
+    assert(not ns.IsRealLooted(boss(ns, "Blackrock Depths", "Lord Incendius")))
+end
+
+-- With auto loot the window can close first; the Real count going up then settles it.
+do
+    local ns = fresh()
+    local thaurissan = boss(ns, "Blackrock Depths", "Emperor Dagran Thaurissan")
+    openLoot(realDrop(THAURISSAN, 2))
+    fire("LOOT_CLOSED")
+    fire("CURRENCY_DISPLAY_UPDATE", 1166, 5, 1)
+    assert(not ns.IsRealLooted(thaurissan), "another currency says nothing")
+    uptime = uptime + 1
+    realsOwned = realsOwned + 2
+    fire("CURRENCY_DISPLAY_UPDATE", SECRET)
+    assert(ns.IsRealLooted(thaurissan))
+end
+
+-- Reals gained long after the loot window closed belong to something else.
+do
+    local ns = fresh()
+    openLoot(realDrop(THAURISSAN, 2))
+    fire("LOOT_CLOSED")
+    uptime = uptime + 10
+    realsOwned = realsOwned + 5
+    fire("CURRENCY_DISPLAY_UPDATE", 3469)
+    assert(not ns.IsRealLooted(boss(ns, "Blackrock Depths", "Emperor Dagran Thaurissan")))
+end
+
+-- Boss kills: the game's own boss events, or seeing the boss dead.
+do
+    local ns = fresh()
+    local gerstahn = boss(ns, "Blackrock Depths", "High Interrogator Gerstahn")
+    local roccor = boss(ns, "Blackrock Depths", "Lord Roccor")
+    local incendius = boss(ns, "Blackrock Depths", "Lord Incendius")
+
+    fire("ENCOUNTER_END", 227, "High Interrogator Gerstahn", 1, 5, 0)
+    assert(not ns.IsKilled(gerstahn), "a wipe is not a kill")
+    fire("ENCOUNTER_END", 227, "High Interrogator Gerstahn", 1, 5, 1)
+    assert(ns.IsKilled(gerstahn))
+    fire("BOSS_KILL", 999999, "Lord Roccor")
+    assert(ns.IsKilled(roccor), "an unknown encounter ID falls back to the boss's name")
+
+    units.mouseover = { guid = INCENDIUS, dead = false }
+    fire("UPDATE_MOUSEOVER_UNIT")
+    assert(not ns.IsKilled(incendius))
+    units.mouseover = { guid = SECRET, dead = SECRET }
+    fire("UPDATE_MOUSEOVER_UNIT")
+    units.mouseover = { guid = INCENDIUS, dead = SECRET }
+    fire("UPDATE_MOUSEOVER_UNIT")
+    assert(not ns.IsKilled(incendius), "hidden values are not read as a kill")
+    units.mouseover = { guid = INCENDIUS, dead = true }
+    fire("PLAYER_REGEN_ENABLED")
+    assert(ns.IsKilled(incendius))
+    assert(not ns.IsRealLooted(incendius), "a kill is not a looted Real")
+end
+
+-- A boss that turns out to give a Real is remembered as one, for every character.
+do
+    local ns = fresh()
+    local gerstahn = boss(ns, "Blackrock Depths", "High Interrogator Gerstahn")
+    assert(ns.Reals(gerstahn) == 0)
+    openLoot(realDrop(GERSTAHN, 1))
+    fire("LOOT_SLOT_CLEARED", 1)
+    SavedDungeonsCharDB = nil
+    ns = start()
+    local _, _, realsLooted, realsTotal = ns.Progress(dungeon(ns, "Blackrock Depths"))
+    assert(realsLooted == 0 and realsTotal == 12)
+end
+
+-- Saved kills survive a reload; expired or damaged ones do not.
+do
+    local ns = fresh()
+    units.target = { guid = INCENDIUS, dead = true }
+    fire("PLAYER_TARGET_CHANGED")
+    SavedDungeonsCharDB.kills[9018] = 5
+    SavedDungeonsCharDB.reals = "broken"
+    ns = start()
+    assert(ns.IsKilled(boss(ns, "Blackrock Depths", "Lord Incendius")))
+    assert(SavedDungeonsCharDB.kills[9018] == nil and type(SavedDungeonsCharDB.reals) == "table")
+end
+
+-- Hovering the minimap button lists the dungeons; hovering one lists its bosses.
+do
+    local ns = fresh()
+    assert(TitanPanelSavedDungeonsButton == nil, "no Titan plugin without Titan")
+    openLoot(realDrop(INCENDIUS, 1))
+    fire("LOOT_SLOT_CLEARED", 1)
+    fire("BOSS_KILL", 227, "High Interrogator Gerstahn")
+
+    assert(not SavedDungeonsPopout.shown)
+    hover(SavedDungeonsMinimapButton)
+    assert(SavedDungeonsPopout.shown and #SavedDungeonsPopout.points == 1)
+    assert(SavedDungeonsPopout.points[1][1] == "TOPRIGHT", "below a button in the screen's top right corner")
+    local row = rowFor("Blackrock Depths")
+    assert(row.kills.text == "2/19" and row.reals.text:find("^1/11 "))
+    assert(row.reals.text:find("tarnished%-undermine%-real%.png"), "the Real's own icon marks the Reals")
+    assert(not rowFor("The Deadmines"))
+    assert(SavedDungeonsPopout.footer.text:find("Reals: 10/165") and SavedDungeonsPopout.footer.text:find("1h 0m"))
+    assert(not SavedDungeonsPopout.footer.text:find("Pix Xizzix"))
+
+    assert(not SavedDungeonsBossPanel.shown)
+    SavedDungeonsPopout.right = 1500
+    hover(row)
+    assert(SavedDungeonsBossPanel.shown)
+    assert(SavedDungeonsBossPanel.points[1][1] == "TOPLEFT", "beside the list, on its right")
+
+    local name, real = bossLine("Lord Incendius")
+    assert(name.text:find("UI%-TargetingFrame%-Skull"), "a killed boss gets a skull behind its name")
+    assert(name.color[1] == 1 and name.color[2] == 0.5 and name.color[3] == 0, "killed is orange")
+    assert(real.text:find("ReadyCheck%-Ready"), "its Real is ticked")
+    name, real = bossLine("Bael'Gar")
+    assert(not name.text:find("Skull") and name.color[2] == 1 and name.color[1] < 0.5, "alive is green")
+    assert(real.text:find("tarnished%-undermine%-real") and not real.text:find("ReadyCheck"))
+    name, real = bossLine("High Interrogator Gerstahn")
+    assert(name.text:find("Skull") and real.text == "")
+    assert(bossLine("Panzor the Invincible").text:find("%(rare%)"))
+
+    -- A kill while the list is open shows at once.
+    fire("BOSS_KILL", 235, "Bael'Gar")
+    assert(row.kills.text == "3/19" and bossLine("Bael'Gar").text:find("Skull"))
+
+    -- Near the right edge of the screen the bosses go to the left of the list.
+    SavedDungeonsPopout.right = 1900
+    hover(row)
+    assert(SavedDungeonsBossPanel.points[1][1] == "TOPRIGHT")
+
+    -- The list stays while the mouse is on it or its button, and goes shortly after.
+    local onUpdate = SavedDungeonsPopout.scripts.OnUpdate
+    SavedDungeonsMinimapButton.mouseOver = false
+    SavedDungeonsPopout.mouseOver = true
+    onUpdate(SavedDungeonsPopout, 5)
+    assert(SavedDungeonsPopout.shown)
+    SavedDungeonsPopout.mouseOver = false
+    onUpdate(SavedDungeonsPopout, 0.2)
+    assert(SavedDungeonsPopout.shown, "a short gap between button and list does not close it")
+    onUpdate(SavedDungeonsPopout, 0.2)
+    assert(not SavedDungeonsPopout.shown and not SavedDungeonsBossPanel.shown)
+
+    -- Holding the most Reals the game allows is pointed out, as further ones would be lost.
+    realsOwned = 165
+    hover(SavedDungeonsMinimapButton)
+    assert(SavedDungeonsPopout.footer.text:find("Pix Xizzix"))
+end
+
+-- A character too low for any dungeon gets a message instead of an empty list.
+do
+    fresh({ level = 5 })
+    hover(SavedDungeonsMinimapButton)
+    assert(SavedDungeonsPopout.shown and SavedDungeonsPopout.empty.shown)
+end
+
+-- Titan Panel: an icon with the title, and the same list on hover.
+do
+    local ns = fresh({ titan = true })
+    local plugin = TitanPanelSavedDungeonsButton
+    assert(plugin and titan.queued[1] == plugin, "the plugin is handed to Titan to register")
+    local registry = plugin.registry
+    assert(registry.id == "SavedDungeons" and registry.icon == ns.REAL_ICON)
+    assert(registry.tooltipDisplayFrame == SavedDungeonsPopout)
+    local label, value = registry.buttonTextFunction()
+    assert(label == "SavedDungeons" and value == "")
+
+    -- Shown once before, at the minimap: Titan must get it without that old position.
+    hover(SavedDungeonsMinimapButton)
+    SavedDungeonsMinimapButton.mouseOver = false
+    hover(plugin)
+    assert(SavedDungeonsPopout.shown and SavedDungeonsPopout.owner == plugin)
+    assert(#SavedDungeonsPopout.points == 1 and SavedDungeonsPopout.points[1][2] == plugin.name)
+    assert(rowFor("Blackrock Depths").kills.text == "0/19")
+
+    plugin.scripts.OnClick(plugin, "RightButton")
+    assert(not SavedDungeonsPopout.shown and titan.clicked == "RightButton")
+
+    registry.menuContextFunction(plugin, {})
+    assert(titan.menu.isSelected() == true and SavedDungeonsMinimapButton.shown)
+    titan.menu.setSelected()
+    assert(titan.menu.isSelected() == false and not SavedDungeonsMinimapButton.shown)
+end
+
+-- Slash commands.
+do
+    local ns = fresh()
+    units.target = { guid = INCENDIUS, dead = true }
+    fire("PLAYER_TARGET_CHANGED")
+    SlashCmdList.SAVEDDUNGEONS(" MiniMap ")
+    assert(SavedDungeonsDB.minimap.hide == true and not SavedDungeonsMinimapButton.shown)
+    SlashCmdList.SAVEDDUNGEONS("reset")
+    assert(not ns.IsKilled(boss(ns, "Blackrock Depths", "Lord Incendius")))
+    start()
+    assert(not SavedDungeonsMinimapButton.shown, "a hidden minimap button stays hidden after a reload")
+end
+
+printed = nil
+print("SavedDungeons tests passed")
