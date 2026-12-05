@@ -15,6 +15,8 @@ local DEFAULT_MINIMAP_ANGLE = 200
 local KILLED_COLOR = { 1, 0.5, 0 }
 local ALIVE_COLOR = { 0.1, 1, 0.1 }
 local PLAIN_COLOR = { 1, 1, 1 }
+local STARTED_COLOR = { 1, 1, 0 }
+local COMPLETE_COLOR = { 0.5, 0.5, 0.5 }
 local SKULL = "|TInterface\\TargetingFrame\\UI-TargetingFrame-Skull:14:14|t"
 local COIN = "|T" .. ns.REAL_ICON .. ":12:12|t"
 local TICK = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14|t"
@@ -22,6 +24,10 @@ local TICK = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14|t"
 local popout, bossPanel, minimapButton, iconLibrary, minimapCheckbox
 local rows, bossLines = {}, {}
 local shownDungeon
+
+local function byName(a, b)
+    return a.name:lower() < b.name:lower()
+end
 
 local function createPanel(name, parent)
     local panel = CreateFrame("Frame", name, parent, "BackdropTemplate")
@@ -99,8 +105,14 @@ local function showBosses(row)
     bossPanel.title:SetText(dungeon.name)
     bossPanel.summary:SetText(("Level %d-%d, %d/%d bosses"):format(dungeon.min, dungeon.max, killed, total))
 
-    local nameWidth, realWidth = 0, 0
+    local bosses = {}
     for index, boss in ipairs(dungeon.bosses) do
+        bosses[index] = boss
+    end
+    table.sort(bosses, byName)
+
+    local nameWidth, realWidth = 0, 0
+    for index, boss in ipairs(bosses) do
         local line = acquireBossLine(index)
         local isKilled = ns.IsKilled(boss)
         line.name:SetText(isKilled and (bossLabel(boss) .. " " .. SKULL) or bossLabel(boss))
@@ -170,6 +182,7 @@ end
 local function refreshPopout()
     local level = UnitLevel("player")
     local dungeons = ns.DungeonsForLevel(level)
+    table.sort(dungeons, byName)
     popout.level:SetText("Level " .. level)
 
     local nameWidth, hasReals = 0, false
@@ -178,6 +191,18 @@ local function refreshPopout()
         local killed, total, realsLooted, realsTotal = ns.Progress(dungeon)
         row.dungeon = dungeon
         row.name:SetText(dungeon.name)
+        local color = PLAIN_COLOR
+        if total > 0 and killed == total then
+            color = COMPLETE_COLOR
+        else
+            for _, boss in ipairs(dungeon.bosses) do
+                if ns.IsKilled(boss) then
+                    color = STARTED_COLOR
+                    break
+                end
+            end
+        end
+        row.name:SetTextColor(unpack(color))
         row.kills:SetText(killed .. "/" .. total)
         row.kills:SetTextColor(unpack(killed == total and KILLED_COLOR or PLAIN_COLOR))
         row.reals:SetText(realsTotal > 0 and (realsLooted .. "/" .. realsTotal .. " " .. COIN) or "")

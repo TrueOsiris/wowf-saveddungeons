@@ -15,10 +15,13 @@ Move your mouse over the SavedDungeons icon, on the minimap or on Titan Panel.
 A list of the dungeons for your level opens:
 
 - **8/19** next to a dungeon means 8 of its 19 bosses are completed for you.
+- Dungeon names are white with no known kills, yellow after a boss is killed,
+  and grey when all counted bosses are complete.
 - The coin next to it counts the Reals you collected there today, for example
   **5/11**. Dungeons without Reals have no coin.
 
-Move your mouse over a dungeon and its bosses appear beside the list:
+Both dungeons and bosses are listed alphabetically. Move your mouse over a
+dungeon and its bosses appear beside the list:
 
 - **Orange with a skull:** you killed this boss today, or the game reports it
   completed in your current dungeon save.
@@ -28,7 +31,7 @@ Move your mouse over a dungeon and its bosses appear beside the list:
 - **A coin with a yellow tick:** you collected that Real today.
 
 Rare and optional bosses are in the list but are not counted, so a dungeon can
-be complete without them.
+be complete without them. Killing one still turns the dungeon name yellow.
 
 Below the list you see how many Reals you carry and how long until the daily
 reset. When you carry the maximum, the addon tells you, because any further

@@ -3,6 +3,12 @@
 Every change to SavedDungeons gets its own version. The last number goes up by
 one each time.
 
+## 1.1.16
+
+- Dungeon names turn yellow after a boss is killed and grey when all counted
+  bosses are complete.
+- Dungeon and boss lists are now alphabetical.
+
 ## 0.1.5
 
 - Added automatic GitHub releases with an installable SavedDungeons ZIP when

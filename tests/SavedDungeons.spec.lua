@@ -495,6 +495,65 @@ do
     assert(SavedDungeonsPopout.footer.text:find("Pix Xizzix"))
 end
 
+-- Both lists are alphabetical without rearranging the underlying dungeon data.
+do
+    local ns = fresh({ titan = true })
+    local entry = dungeon(ns, "Stratholme: Living")
+    local original = {}
+    for index, b in ipairs(entry.bosses) do original[index] = b end
+    hover(SavedDungeonsMinimapButton)
+
+    local previous, count = "", 0
+    for _, frame in ipairs(frames) do
+        if frame.parent == SavedDungeonsPopout and frame.kind == "Button" and frame.shown and frame.dungeon then
+            local current = frame.name.text:lower()
+            assert(previous <= current, "dungeon list is not alphabetical")
+            previous, count = current, count + 1
+        end
+    end
+    assert(count == #ns.DungeonsForLevel(60))
+
+    hover(rowFor(entry.name))
+    local texts = SavedDungeonsBossPanel.texts
+    previous = ""
+    for index, b in ipairs(entry.bosses) do
+        assert(b == original[index], "display sorting must not reorder boss data")
+        local label = texts[4 + (index - 1) * 2].text
+        local name = label:match("^(.-) |cff") or label
+        assert(previous <= name:lower(), "boss list is not alphabetical")
+        previous = name:lower()
+    end
+    hover(TitanPanelSavedDungeonsButton)
+    assert(rowFor("Stratholme: Living"), "Titan uses the same sorted list")
+end
+
+-- A dungeon is white initially, yellow after any kill, and grey at counted completion.
+do
+    local ns = fresh()
+    hover(SavedDungeonsMinimapButton)
+    local row = rowFor("Blackrock Depths")
+    local function colorIs(r, g, b)
+        local color = row.name.color
+        return color[1] == r and color[2] == g and color[3] == b
+    end
+    assert(colorIs(1, 1, 1) and row.kills.text == "0/19")
+    units.target = { guid = PANZOR, dead = true }
+    fire("PLAYER_TARGET_CHANGED")
+    assert(colorIs(1, 1, 0) and row.kills.text == "0/19", "rare kills start the dungeon")
+    SlashCmdList.SAVEDDUNGEONS("reset")
+    assert(colorIs(1, 1, 1), "reset restores white")
+    fire("BOSS_KILL", 227, "High Interrogator Gerstahn")
+    assert(colorIs(1, 1, 0) and row.kills.text == "1/19")
+    for _, b in ipairs(dungeon(ns, "Blackrock Depths").bosses) do
+        if ns.IsCounted(b) then SavedDungeonsCharDB.kills[b.id] = serverTime + untilReset end
+    end
+    ns.Refresh()
+    assert(colorIs(0.5, 0.5, 0.5) and row.kills.text == "19/19",
+        "completion does not require rare or optional bosses")
+    SlashCmdList.SAVEDDUNGEONS("reset")
+    assert(colorIs(1, 1, 1), "a completed row returns to white after reset")
+end
+
 -- A character too low for any dungeon gets a message instead of an empty list.
 do
     fresh({ level = 5 })
