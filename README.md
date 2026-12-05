@@ -14,14 +14,15 @@ SavedDungeons answers that when you move your mouse over its icon.
 Move your mouse over the SavedDungeons icon, on the minimap or on Titan Panel.
 A list of the dungeons for your level opens:
 
-- **8/19** next to a dungeon means you killed 8 of its 19 bosses today.
+- **8/19** next to a dungeon means 8 of its 19 bosses are completed for you.
 - The coin next to it counts the Reals you collected there today, for example
   **5/11**. Dungeons without Reals have no coin.
 
 Move your mouse over a dungeon and its bosses appear beside the list:
 
-- **Orange with a skull:** you killed this boss today.
-- **Green:** this boss is still alive for you today.
+- **Orange with a skull:** you killed this boss today, or the game reports it
+  completed in your current dungeon save.
+- **Green:** no completed kill is known for this boss.
 - **A coin:** this boss gives a Real, once a day. A number in front of the coin
   means it gives more than one.
 - **A coin with a yellow tick:** you collected that Real today.
@@ -31,15 +32,22 @@ be complete without them.
 
 Below the list you see how many Reals you carry and how long until the daily
 reset. When you carry the maximum, the addon tells you, because any further
-Real would be lost.
+Real would be lost. Your carried total is **green below 100**, **yellow from
+100 through 125**, and **red above 125**.
 
 ## Good to know
 
 - SavedDungeons keeps track by itself: it notices when a boss dies and when you
   pick up its Real. There is nothing to tick off or clear by hand.
-- It can only know about what happens while it is running. The game does not
-  tell addons what you did earlier, so bosses you killed before installing it
-  show as alive until the next daily reset.
+- It also asks the game for your current dungeon saves when you log in or
+  reload. Completed bosses reported in those saves appear automatically,
+  including kills from before you installed the addon.
+- A dungeon save does not say whether you actually picked up a boss's Real.
+  Yellow coin ticks and the dungeon's coin count only include pickups the
+  addon witnessed. Earlier coin pickups cannot be reconstructed from your
+  carried total.
+- Only recognizable bosses reported by the game can be imported. If a save
+  has no individual boss information, it cannot fill in the boss list.
 - Everything is kept per character and starts over at the daily reset.
 - If a boss gives a Real the addon did not know about, it remembers that from
   then on.
@@ -61,6 +69,15 @@ turn the minimap button off.
 You can drag the minimap button around the minimap. If a minimap addon such as
 SexyMap only shows addon buttons while your mouse is over the minimap, the
 SavedDungeons button does the same.
+
+## Options
+
+Open **Options > AddOns > SavedDungeons** and tick or untick **Show minimap
+icon**. It is on by default, and your choice is remembered. Titan Panel keeps
+working when the minimap icon is hidden.
+
+The reset command forgets the addon's records; it does not remove your game
+saves. Those completed bosses return when the game next refreshes its saves.
 
 ## Installation
 

@@ -11,6 +11,7 @@ local SECRET = {}
 local serverTime, uptime, untilReset, playerLevel, realsOwned
 local units, loot, printed, titan
 local frames
+local savedInstances, raidRequests, settingsCategory
 
 -- A stand-in for the game's frames. Calling a method it does not know fails the test.
 local methods = {}
@@ -42,6 +43,8 @@ function methods:IsShown() return self.shown end
 function methods:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
 function methods:IsMouseOver() return self.mouseOver end
 function methods:SetText(text) self.text = text end
+function methods:SetChecked(checked) self.checked = not not checked end
+function methods:GetChecked() return self.checked end
 function methods:GetStringWidth() return #(self.text or "") end
 function methods:SetTextColor(r, g, b) self.color = { r, g, b } end
 function methods:SetPoint(...) self.points[#self.points + 1] = { ... } end
@@ -118,11 +121,37 @@ local function fire(event, ...)
     end
 end
 
+function GetNumSavedInstances() return #savedInstances end
+function GetSavedInstanceInfo(index)
+    local entry = savedInstances[index]
+    return entry.name, 123, entry.reset, 1, entry.locked, false, 0, entry.raid or false,
+        5, "Normal", #entry.bosses, 0, false, entry.instance
+end
+function GetSavedInstanceEncounterInfo(index, encounter)
+    local entry = savedInstances[index].bosses[encounter]
+    return entry[1], nil, entry[2], false
+end
+function RequestRaidInfo()
+    raidRequests = raidRequests + 1
+end
+Settings = {
+    RegisterCanvasLayoutCategory = function(panel, name)
+        assert(name == "SavedDungeons")
+        settingsCategory = { panel = panel, name = name }
+        return settingsCategory
+    end,
+    RegisterAddOnCategory = function(category)
+        assert(category == settingsCategory)
+        category.registered = true
+    end,
+}
+
 -- Start the addon as the game would at login. Saved data carries over unless cleared first.
 local function start(options)
     options = options or {}
     serverTime, uptime, untilReset, playerLevel, realsOwned = 1000000, 500, 3600, options.level or 60, 10
     units, loot, printed, frames, titan = {}, { count = 0 }, {}, {}, nil
+    savedInstances, raidRequests, settingsCategory = options.savedInstances or {}, 0, nil
     SlashCmdList = {}
     UIParent = widget("Frame", "UIParent")
     UIParent.width, UIParent.height, UIParent.right = 1920, 1080, 1920
@@ -175,6 +204,7 @@ local function start(options)
     fire("ADDON_LOADED", "SavedDungeons")
     fire("PLAYER_LOGIN")
     fire("PLAYER_ENTERING_WORLD")
+    fire("UPDATE_INSTANCE_INFO")
     -- The minimap sits in the top right corner of the screen.
     local button = SavedDungeonsMinimapButton or LibDBIcon10_SavedDungeons
     button.centerX, button.centerY = 1750, 950
@@ -418,7 +448,7 @@ do
     assert(row.kills.text == "2/19" and row.reals.text:find("^1/11 "))
     assert(row.reals.text:find("tarnished%-undermine%-real%.png"), "the Real's own icon marks the Reals")
     assert(not rowFor("The Deadmines"))
-    assert(SavedDungeonsPopout.footer.text:find("Reals: 10/165") and SavedDungeonsPopout.footer.text:find("1h 0m"))
+    assert(SavedDungeonsPopout.footer.text:find("10/165") and SavedDungeonsPopout.footer.text:find("1h 0m"))
     assert(not SavedDungeonsPopout.footer.text:find("Pix Xizzix"))
 
     assert(not SavedDungeonsBossPanel.shown)
@@ -530,6 +560,119 @@ do
     assert(not ns.IsKilled(boss(ns, "Blackrock Depths", "Lord Incendius")))
     start()
     assert(not SavedDungeonsMinimapButton.shown, "a hidden minimap button stays hidden after a reload")
+end
+
+-- Current server lockouts recover kills, never presumed coin pickups or anonymous kill counts.
+do
+    local ns = fresh({ savedInstances = {
+        { name = "Blackrock Depths", instance = 230, locked = true, reset = 1800,
+            bosses = { { "Lord Incendius", true }, { "Bael'Gar", false },
+                { "Panzor the Invincible", true }, { "Unknown boss", true } } },
+        { name = "Scholomance", instance = 289, locked = false, reset = 1800,
+            bosses = { { "Darkmaster Gandling", true } } },
+        { name = "Blackrock Depths", instance = 230, locked = true, reset = 0,
+            bosses = { { "Bael'Gar", true } } },
+        { name = "Unrelated raid", instance = 999, locked = true, raid = true, reset = 3600,
+            bosses = { { "Bael'Gar", true } } },
+        { name = "Unrelated dungeon", instance = 999, locked = true, reset = 3600,
+            bosses = { { "Bael'Gar", true } } },
+        { name = "Blackrock Depths", instance = 230, locked = true, reset = 60,
+            bosses = { { "Lord Incendius", true } } },
+    } })
+    local incendius = boss(ns, "Blackrock Depths", "Lord Incendius")
+    assert(raidRequests == 1, "entering the world asks the server for saves")
+    assert(ns.IsKilled(incendius) and not ns.IsRealLooted(incendius))
+    assert(SavedDungeonsCharDB.savedKills[incendius.id] == serverTime + 1800,
+        "a shorter second lockout must not shorten a longer save")
+    local killed, total, collected = ns.Progress(dungeon(ns, "Blackrock Depths"))
+    assert(killed == 1 and total == 19 and collected == 0)
+    assert(not ns.IsKilled(boss(ns, "Blackrock Depths", "Bael'Gar")))
+    assert(not ns.IsKilled(boss(ns, "Scholomance", "Darkmaster Gandling")))
+    hover(SavedDungeonsMinimapButton)
+    assert(rowFor("Blackrock Depths").kills.text == "1/19")
+
+    -- A new server snapshot refreshes the open display, and removing a save does not
+    -- erase a boss kill that this addon witnessed itself.
+    fire("BOSS_KILL", 235, "Bael'Gar")
+    savedInstances = {}
+    fire("UPDATE_INSTANCE_INFO")
+    assert(not ns.IsKilled(incendius))
+    assert(rowFor("Blackrock Depths").kills.text == "1/19")
+    assert(ns.IsKilled(boss(ns, "Blackrock Depths", "Bael'Gar")))
+
+    -- Witnessed kills and pickups retain their own daily lifetime even if a
+    -- shorter server save for the same boss later disappears.
+    savedInstances = {
+        { name = "Blackrock Depths", instance = 230, locked = true, reset = 60,
+            bosses = { { "Lord Incendius", true }, { "High Interrogator Gerstahn", true } } },
+    }
+    fire("UPDATE_INSTANCE_INFO")
+    fire("BOSS_KILL", 227, "High Interrogator Gerstahn")
+    openLoot(realDrop(INCENDIUS, 1))
+    fire("LOOT_SLOT_CLEARED", 1)
+    savedInstances = {}
+    fire("UPDATE_INSTANCE_INFO")
+    assert(ns.IsKilled(incendius) and ns.IsRealLooted(incendius))
+    assert(ns.IsKilled(boss(ns, "Blackrock Depths", "High Interrogator Gerstahn")))
+end
+
+-- Winged instances use their shared map ID; imports expire at the earlier reset.
+do
+    local ns = fresh({ savedInstances = {
+        { name = "Dire Maul", instance = 429, locked = true, reset = 7200,
+            bosses = { { "Alzzin the Wildshaper", true }, { "King Gordok", true },
+                { "Immol'thar", false }, { SECRET, true }, { "Zevrim Thornhoof", SECRET } } },
+        { name = "Blackrock Depths", locked = true, reset = 60,
+            bosses = { { "Lord Incendius", true } } },
+    } })
+    assert(ns.Progress(dungeon(ns, "Dire Maul: East")) == 1)
+    assert(ns.Progress(dungeon(ns, "Dire Maul: North")) == 1)
+    assert(ns.Progress(dungeon(ns, "Dire Maul: West")) == 0)
+    serverTime = serverTime + 60
+    assert(ns.Progress(dungeon(ns, "Blackrock Depths")) == 0)
+    serverTime = serverTime + untilReset - 60
+    assert(ns.Progress(dungeon(ns, "Dire Maul: East")) == 0, "imports do not outlive the daily reset")
+end
+
+-- The balance changes color exactly at 100 and above 125, even while already hovering.
+do
+    fresh()
+    hover(SavedDungeonsMinimapButton)
+    for _, case in ipairs({
+        { 0, "|cff19ff19" }, { 99, "|cff19ff19" },
+        { 100, "|cffffff00" }, { 125, "|cffffff00" }, { 126, "|cffff4040" },
+    }) do
+        realsOwned = case[1]
+        fire("CURRENCY_DISPLAY_UPDATE", 3469)
+        assert(SavedDungeonsPopout.footer.text:find(case[2] .. case[1] .. "/165|r", 1, true),
+            "wrong balance color at " .. case[1])
+    end
+end
+
+-- Options default to on, change the actual button, persist, and agree with other controls.
+do
+    for _, library in ipairs({ false, true }) do
+        fresh({ iconLibrary = library, titan = true })
+        assert(settingsCategory.registered and settingsCategory.panel == SavedDungeonsOptions)
+        local checkbox = SavedDungeonsMinimapCheckbox
+        local button = SavedDungeonsMinimapButton or LibDBIcon10_SavedDungeons
+        assert(checkbox:GetChecked() and button.shown)
+        checkbox:SetChecked(false)
+        checkbox.scripts.OnClick(checkbox)
+        assert(not button.shown and SavedDungeonsDB.minimap.hide)
+        start({ iconLibrary = library, titan = true })
+        checkbox = SavedDungeonsMinimapCheckbox
+        button = SavedDungeonsMinimapButton or LibDBIcon10_SavedDungeons
+        assert(not checkbox:GetChecked() and not button.shown)
+        SlashCmdList.SAVEDDUNGEONS("minimap")
+        assert(checkbox:GetChecked() and button.shown)
+        TitanPanelSavedDungeonsButton.registry.menuContextFunction(nil, {})
+        titan.menu.setSelected()
+        assert(not checkbox:GetChecked() and not button.shown)
+        checkbox:SetChecked(true)
+        checkbox.scripts.OnClick(checkbox)
+        assert(button.shown and titan.menu.isSelected())
+    end
 end
 
 printed = nil

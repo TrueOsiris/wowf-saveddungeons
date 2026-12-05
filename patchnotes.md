@@ -3,6 +3,20 @@
 Every change to SavedDungeons gets its own version. The last number goes up by
 one each time.
 
+## 0.1.4
+
+- Added **Show minimap icon** in the game's addon options, on by default.
+  It shares your choice with the Titan menu and minimap command.
+- The Reals you carry now show in green below 100, yellow from 100 through
+  125, and red above 125.
+- Current dungeon saves are read automatically after login or reload and when
+  the game updates them. Recognized completed bosses no longer start at zero
+  just because you installed the addon after the run.
+- Saved boss progress expires at the dungeon's reset or the daily reset,
+  whichever comes first. A removed save does not erase kills witnessed today.
+- Coin ticks still mean a confirmed pickup: dungeon saves do not report which
+  bosses' Reals you actually collected.
+
 ## 0.1.3
 
 - The minimap button could fail to show up when a minimap addon such as SexyMap

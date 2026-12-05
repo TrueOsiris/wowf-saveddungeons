@@ -120,7 +120,7 @@ function ns.SyncSavedInstances()
                     for _, dungeon in ipairs(candidates) do
                         for _, boss in ipairs(dungeon.bosses) do
                             if normalize(boss.name) == normalize(plain(bossName)) then
-                                char.savedKills[boss.id] = expiry
+                                char.savedKills[boss.id] = math.max(char.savedKills[boss.id] or 0, expiry)
                             end
                         end
                     end
@@ -154,7 +154,7 @@ end
 function ns.Refresh() end
 
 local function markKilled(boss)
-    if ns.IsKilled(boss) then
+    if stillValid(char.kills[boss.id]) then
         return
     end
     char.kills[boss.id] = nextReset()
@@ -167,7 +167,7 @@ local function markRealLooted(boss, quantity)
     end
     local reset = nextReset()
     char.reals[boss.id] = reset
-    if not ns.IsKilled(boss) then
+    if not stillValid(char.kills[boss.id]) then
         char.kills[boss.id] = reset
     end
     ns.Refresh()
