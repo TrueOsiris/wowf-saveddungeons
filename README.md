@@ -83,7 +83,8 @@ saves. Those completed bosses return when the game next refreshes its saves.
 
 Put the addon in a folder named `SavedDungeons` inside your
 `_forever_\Interface\AddOns` folder. If the game is running, type `/reload` in
-chat.
+chat. The installable ZIP is available on the
+[GitHub releases page](https://github.com/TrueOsiris/wowf-saveddungeons/releases).
 
 ## Patch notes
 

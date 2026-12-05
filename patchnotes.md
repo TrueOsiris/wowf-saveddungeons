@@ -3,6 +3,11 @@
 Every change to SavedDungeons gets its own version. The last number goes up by
 one each time.
 
+## 0.1.5
+
+- Added automatic GitHub releases with an installable SavedDungeons ZIP when
+  the version changes.
+
 ## 0.1.4
 
 - Added **Show minimap icon** in the game's addon options, on by default.

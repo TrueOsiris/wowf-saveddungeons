@@ -1,0 +1,95 @@
+name: Release addon
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check addon version
+        id: version
+        shell: pwsh
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = 'application/vnd.github.raw+json'
+            'X-GitHub-Api-Version' = '2022-11-28'
+          }
+          $bundle = Join-Path $env:RUNNER_TEMP 'SavedDungeons-release/SavedDungeons'
+          New-Item -ItemType Directory -Path $bundle -Force | Out-Null
+
+          function Get-AddonVersion([string] $path) {
+            $lines = @(Get-Content -LiteralPath $path | Where-Object { $_ -match '^##\s*Version:' })
+            if ($lines.Count -ne 1 -or $lines[0] -notmatch '^##\s*Version:\s*(\d+\.\d+\.\d+)\s*$') {
+              throw 'SavedDungeons.toc must contain exactly one version in major.minor.patch format.'
+            }
+            return $Matches[1]
+          }
+
+          $toc = Join-Path $bundle 'SavedDungeons.toc'
+          Invoke-WebRequest -Headers $headers -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/contents/SavedDungeons.toc?ref=$env:GITHUB_SHA" -OutFile $toc
+          $version = Get-AddonVersion $toc
+          $previous = ''
+          if ($env:EVENT_NAME -eq 'push' -and $env:BEFORE -and $env:BEFORE -notmatch '^0+$') {
+            $previousToc = Join-Path $env:RUNNER_TEMP 'SavedDungeons-previous.toc'
+            Invoke-WebRequest -Headers $headers -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/contents/SavedDungeons.toc?ref=$env:BEFORE" -OutFile $previousToc
+            $previous = Get-AddonVersion $previousToc
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          if ($version -eq $previous) {
+            'changed=false' >> $env:GITHUB_OUTPUT
+            Write-Host "Version $version is unchanged; no release is needed."
+          } else {
+            'changed=true' >> $env:GITHUB_OUTPUT
+            Write-Host "Preparing version $version."
+          }
+
+      - name: Package and publish release
+        if: steps.version.outputs.changed == 'true'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = 'application/vnd.github.raw+json'
+            'X-GitHub-Api-Version' = '2022-11-28'
+          }
+          $bundle = Join-Path $env:RUNNER_TEMP 'SavedDungeons-release/SavedDungeons'
+          New-Item -ItemType Directory -Path (Join-Path $bundle 'img') -Force | Out-Null
+          foreach ($file in @('Data.lua', 'Core.lua', 'UI.lua', 'img/tarnished-undermine-real.png')) {
+            Invoke-WebRequest -Headers $headers -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/contents/$($file)?ref=$env:GITHUB_SHA" -OutFile (Join-Path $bundle $file)
+          }
+          $zip = Join-Path $env:RUNNER_TEMP "SavedDungeons-$env:VERSION.zip"
+          Compress-Archive -LiteralPath $bundle -DestinationPath $zip
+
+          $tag = "v$env:VERSION"
+          $headers.Accept = 'application/vnd.github+json'
+          $ref = Invoke-WebRequest -Headers $headers -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tag" -SkipHttpErrorCheck
+          if ($ref.StatusCode -eq 200) {
+            $object = ($ref.Content | ConvertFrom-Json).object
+            if ($object.type -ne 'commit' -or $object.sha -ne $env:GITHUB_SHA) {
+              throw "Tag $tag already points to a different commit."
+            }
+          } elseif ($ref.StatusCode -ne 404) {
+            throw "Could not check tag $tag (HTTP $($ref.StatusCode))."
+          }
+
+          gh release create $tag $zip --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "SavedDungeons $env:VERSION" --generate-notes
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to publish release $tag."
+          }
