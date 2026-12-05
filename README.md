@@ -103,7 +103,10 @@ What changed in each version is in the [patch notes](patchnotes.md).
 Every change gets a new version: raise the last number of the version in
 `SavedDungeons.toc` by one and describe the change in
 [patchnotes.md](patchnotes.md). Tests can be run with Lua 5.1 from the addon
-folder: `lua tests\SavedDungeons.spec.lua`.
+folder: `lua tests\SavedDungeons.spec.lua`. Each push to `main` builds and
+tests an installable ZIP, available in the GitHub Actions run. When the version
+changes, the tested ZIP is also published as a new release. Existing releases
+are not overwritten.
 
 ## Credits
 
