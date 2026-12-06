@@ -11,7 +11,7 @@ SavedDungeons answers that when you move your mouse over its icon.
 
 ## Example
 
-![Dungeon progress list](img/dungeon-list.png)
+![Dungeon progress list](img/dungeon-progress.png)
 ![Boss progress for Stratholme: Living](img/boss-list.png)
 
 ## What you see

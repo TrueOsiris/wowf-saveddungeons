@@ -3,6 +3,10 @@
 Every change to SavedDungeons gets its own version. The last number goes up by
 one each time.
 
+## 1.1.19
+
+- Updated the README with a new dungeon progress screenshot.
+
 ## 1.1.18
 
 - Every push builds an installable ZIP and tests it before a new version is
