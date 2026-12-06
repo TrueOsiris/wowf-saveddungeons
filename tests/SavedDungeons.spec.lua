@@ -554,6 +554,53 @@ do
     assert(colorIs(1, 1, 1), "a completed row returns to white after reset")
 end
 
+-- Both numeric columns follow Real progress, independently of boss completion.
+do
+    local ns = fresh({ titan = true })
+    local originalProgress = ns.Progress
+    local looted, total = 0, 100
+    ns.Progress = function(entry)
+        if entry.name == "Blackrock Depths" then return 19, 19, looted, total end
+        return originalProgress(entry)
+    end
+    hover(SavedDungeonsMinimapButton)
+    local row = rowFor("Blackrock Depths")
+    for _, case in ipairs({
+        { 0, 100, 1, 1, 1 }, { 1, 100, 1, 1, 1 },
+        { 2, 100, 1, 1, 0 }, { 74, 100, 1, 1, 0 },
+        { 75, 100, 1, 0.5, 0 }, { 99, 100, 1, 0.5, 0 },
+        { 100, 100, 0.5, 0.5, 0.5 }, { 1, 1, 0.5, 0.5, 0.5 },
+        { 0, 0, 1, 1, 1 },
+    }) do
+        looted, total = case[1], case[2]
+        ns.Refresh()
+        for _, text in ipairs({ row.kills, row.reals }) do
+            assert(text.color[1] == case[3] and text.color[2] == case[4] and text.color[3] == case[5],
+                ("wrong number color at %d/%d"):format(looted, total))
+        end
+        assert(row.kills.text == "19/19", "boss count must not control the number colors")
+    end
+    looted, total = 75, 100
+    hover(TitanPanelSavedDungeonsButton)
+    assert(rowFor("Blackrock Depths").reals.color[2] == 0.5, "Titan uses the same progress colors")
+end
+
+-- Actual pickups update the number colors immediately.
+do
+    fresh()
+    hover(SavedDungeonsMinimapButton)
+    local row = rowFor("Blackrock Depths")
+    openLoot(realDrop(INCENDIUS, 1))
+    fire("LOOT_SLOT_CLEARED", 1)
+    assert(row.reals.text:find("^1/11 ") and row.reals.color[3] == 1)
+    openLoot(realDrop(THAURISSAN, 2))
+    fire("LOOT_SLOT_CLEARED", 1)
+    assert(row.reals.text:find("^3/11 ") and row.reals.color[1] == 1
+        and row.reals.color[2] == 1 and row.reals.color[3] == 0)
+    SlashCmdList.SAVEDDUNGEONS("reset")
+    assert(row.reals.text:find("^0/11 ") and row.reals.color[3] == 1)
+end
+
 -- A character too low for any dungeon gets a message instead of an empty list.
 do
     fresh({ level = 5 })

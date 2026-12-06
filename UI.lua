@@ -29,6 +29,17 @@ local function byName(a, b)
     return a.name:lower() < b.name:lower()
 end
 
+local function progressColor(looted, total)
+    if total > 0 and looted >= total then
+        return COMPLETE_COLOR
+    elseif total > 0 and looted * 4 >= total * 3 then
+        return KILLED_COLOR
+    elseif looted > 1 then
+        return STARTED_COLOR
+    end
+    return PLAIN_COLOR
+end
+
 local function createPanel(name, parent)
     local panel = CreateFrame("Frame", name, parent, "BackdropTemplate")
     panel:SetBackdrop({
@@ -204,8 +215,10 @@ local function refreshPopout()
         end
         row.name:SetTextColor(unpack(color))
         row.kills:SetText(killed .. "/" .. total)
-        row.kills:SetTextColor(unpack(killed == total and KILLED_COLOR or PLAIN_COLOR))
+        local numberColor = progressColor(realsLooted, realsTotal)
+        row.kills:SetTextColor(unpack(numberColor))
         row.reals:SetText(realsTotal > 0 and (realsLooted .. "/" .. realsTotal .. " " .. COIN) or "")
+        row.reals:SetTextColor(unpack(numberColor))
         hasReals = hasReals or realsTotal > 0
         nameWidth = math.max(nameWidth, row.name:GetStringWidth())
         row:Show()

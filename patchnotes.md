@@ -3,6 +3,11 @@
 Every change to SavedDungeons gets its own version. The last number goes up by
 one each time.
 
+## 1.1.20
+
+- Dungeon boss and Real counts now change color based on the percentage of
+  Reals collected: white, yellow, orange from 75%, and grey when complete.
+
 ## 1.1.19
 
 - Updated the README with a new dungeon progress screenshot.

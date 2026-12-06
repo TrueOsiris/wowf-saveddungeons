@@ -24,6 +24,9 @@ A list of the dungeons for your level opens:
   and grey when all counted bosses are complete.
 - The coin next to it counts the Reals you collected there today, for example
   **5/11**. Dungeons without Reals have no coin.
+- Both numbers are colored by Real progress: white for zero or one collected
+  below 75%, yellow for more than one below 75%, orange from 75% to less than
+  100%, and grey at 100%. Dungeons without Reals stay white.
 
 Both dungeons and bosses are listed alphabetically. Move your mouse over a
 dungeon and its bosses appear beside the list:

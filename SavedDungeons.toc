@@ -2,7 +2,7 @@
 ## Title: SavedDungeons
 ## Notes: Lists the dungeons for your level, the bosses you killed today and the Tarnished Undermine Reals you collected.
 ## Author: TrueOsiris
-## Version: 1.1.19
+## Version: 1.1.20
 ## SavedVariables: SavedDungeonsDB
 ## SavedVariablesPerCharacter: SavedDungeonsCharDB
 ## OptionalDeps: Titan
