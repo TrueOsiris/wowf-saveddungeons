@@ -73,7 +73,7 @@ jobs:
           foreach ($file in @('Data.lua', 'Core.lua', 'UI.lua', 'img/tarnished-undermine-real.png')) {
             Invoke-WebRequest -Headers $headers -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/contents/$($file)?ref=$env:GITHUB_SHA" -OutFile (Join-Path $bundle $file)
           }
-          $zip = Join-Path $env:RUNNER_TEMP "SavedDungeons-$env:VERSION.zip"
+          $zip = Join-Path $env:RUNNER_TEMP "SavedDungeons-$env:VERSION-curse.zip"
           Compress-Archive -LiteralPath $bundle -DestinationPath $zip
 
           $toc = Get-Content -LiteralPath (Join-Path $bundle 'SavedDungeons.toc') -Raw
@@ -87,7 +87,7 @@ jobs:
             throw "Interface $interface is not a WoW: Forever interface."
           }
 
-          $wowupZipName = "SavedDungeons-v$env:VERSION-forever.zip"
+          $wowupZipName = "SavedDungeons-v$env:VERSION-wowup-forever.zip"
           $wowupZip = Join-Path $env:RUNNER_TEMP $wowupZipName
           Copy-Item -LiteralPath $zip -Destination $wowupZip
           if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $wowupZip -Algorithm SHA256).Hash) {
@@ -169,8 +169,8 @@ jobs:
         with:
           name: SavedDungeons-${{ steps.version.outputs.version }}-${{ github.sha }}
           path: |
-            ${{ runner.temp }}/SavedDungeons-${{ steps.version.outputs.version }}.zip
-            ${{ runner.temp }}/SavedDungeons-v${{ steps.version.outputs.version }}-forever.zip
+            ${{ runner.temp }}/SavedDungeons-${{ steps.version.outputs.version }}-curse.zip
+            ${{ runner.temp }}/SavedDungeons-v${{ steps.version.outputs.version }}-wowup-forever.zip
             ${{ runner.temp }}/release.json
           if-no-files-found: error
 
@@ -186,8 +186,8 @@ jobs:
             Accept = 'application/vnd.github+json'
             'X-GitHub-Api-Version' = '2022-11-28'
           }
-          $zip = Join-Path $env:RUNNER_TEMP "SavedDungeons-$env:VERSION.zip"
-          $wowupZip = Join-Path $env:RUNNER_TEMP "SavedDungeons-v$env:VERSION-forever.zip"
+          $zip = Join-Path $env:RUNNER_TEMP "SavedDungeons-$env:VERSION-curse.zip"
+          $wowupZip = Join-Path $env:RUNNER_TEMP "SavedDungeons-v$env:VERSION-wowup-forever.zip"
           $manifest = Join-Path $env:RUNNER_TEMP 'release.json'
           $tag = "v$env:VERSION"
           $ref = Invoke-WebRequest -Headers $headers -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tag" -SkipHttpErrorCheck
@@ -207,13 +207,13 @@ jobs:
               throw "Release $tag is not published."
             }
             $baseZip = $release.assets | Where-Object {
-              $_.name -eq "SavedDungeons-$env:VERSION.zip" -and $_.state -eq 'uploaded'
+              $_.name -eq "SavedDungeons-$env:VERSION-curse.zip" -and $_.state -eq 'uploaded'
             }
             if (-not $baseZip) {
               throw "Release $tag already exists but is not published with its ZIP."
             }
             $requiredAssets = @(
-              @{ name = "SavedDungeons-v$env:VERSION-forever.zip"; path = $wowupZip },
+              @{ name = "SavedDungeons-v$env:VERSION-wowup-forever.zip"; path = $wowupZip },
               @{ name = 'release.json'; path = $manifest }
             )
             $missingAssets = @()

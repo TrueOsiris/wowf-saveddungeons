@@ -3,6 +3,12 @@
 Every change to SavedDungeons gets its own version. The last number goes up by
 one each time.
 
+## 1.1.22
+
+- Release ZIP filenames now identify their use: `-curse.zip` for CurseForge
+  and manual installation, and `-wowup-forever.zip` for WowUp.
+- The README explains each release asset and how to install through WowUp.
+
 ## 1.1.21
 
 - GitHub releases now include a WowUp `release.json` and a WoW: Forever ZIP.
