@@ -96,6 +96,8 @@ Put the addon in a folder named `SavedDungeons` inside your
 `_forever_\Interface\AddOns` folder. If the game is running, type `/reload` in
 chat. The installable ZIP is available on the
 [GitHub releases page](https://github.com/TrueOsiris/wowf-saveddungeons/releases).
+New releases include the standard ZIP and a WoW: Forever ZIP with the
+`release.json` metadata used by WowUp.
 
 ## Patch notes
 
@@ -108,8 +110,11 @@ Every change gets a new version: raise the last number of the version in
 [patchnotes.md](patchnotes.md). Tests can be run with Lua 5.1 from the addon
 folder: `lua tests\SavedDungeons.spec.lua`. Each push to `main` builds and
 tests an installable ZIP, available in the GitHub Actions run. When the version
-changes, the tested ZIP is also published as a new release. Existing releases
-are not overwritten.
+changes, the tested ZIP is also published as a new release. Existing release
+assets are not replaced. Each build also creates the same tested ZIP with a
+`-forever.zip` filename and a WowUp `release.json`; these are included in the
+Actions artifact and published alongside the standard ZIP when the version
+changes.
 
 ## Credits
 

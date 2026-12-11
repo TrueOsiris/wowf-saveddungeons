@@ -76,6 +76,56 @@ jobs:
           $zip = Join-Path $env:RUNNER_TEMP "SavedDungeons-$env:VERSION.zip"
           Compress-Archive -LiteralPath $bundle -DestinationPath $zip
 
+          $toc = Get-Content -LiteralPath (Join-Path $bundle 'SavedDungeons.toc') -Raw
+          $titleMatches = [regex]::Matches($toc, '(?m)^##\s*Title:\s*(.+?)\s*$')
+          $interfaceMatches = [regex]::Matches($toc, '(?m)^##\s*Interface:\s*(\d+)\s*$')
+          if ($titleMatches.Count -ne 1 -or $interfaceMatches.Count -ne 1) {
+            throw 'SavedDungeons.toc must contain exactly one Title and one numeric Interface.'
+          }
+          $interface = [int]$interfaceMatches[0].Groups[1].Value
+          if ($interface -lt 16000 -or $interface -ge 20000) {
+            throw "Interface $interface is not a WoW: Forever interface."
+          }
+
+          $wowupZipName = "SavedDungeons-v$env:VERSION-forever.zip"
+          $wowupZip = Join-Path $env:RUNNER_TEMP $wowupZipName
+          Copy-Item -LiteralPath $zip -Destination $wowupZip
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $wowupZip -Algorithm SHA256).Hash) {
+            throw 'The WowUp ZIP must be an exact copy of the standard release ZIP.'
+          }
+
+          $manifestPath = Join-Path $env:RUNNER_TEMP 'release.json'
+          $manifest = @{
+            releases = @(
+              @{
+                name = $titleMatches[0].Groups[1].Value.Trim()
+                version = "v$env:VERSION"
+                filename = $wowupZipName
+                nolib = $false
+                metadata = @(
+                  @{
+                    flavor = 'forever'
+                    interface = $interface
+                  }
+                )
+              }
+            )
+          } | ConvertTo-Json -Depth 6
+          [IO.File]::WriteAllText($manifestPath, "$manifest`n", [Text.UTF8Encoding]::new($false))
+
+          $manifestData = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+          $release = @($manifestData.releases)
+          if ($release.Count -ne 1 -or
+              $release[0].name -ne $titleMatches[0].Groups[1].Value.Trim() -or
+              $release[0].version -ne "v$env:VERSION" -or
+              $release[0].filename -ne $wowupZipName -or
+              $release[0].nolib -ne $false -or
+              @($release[0].metadata).Count -ne 1 -or
+              $release[0].metadata[0].flavor -ne 'forever' -or
+              $release[0].metadata[0].interface -ne $interface) {
+            throw 'The WowUp release.json is invalid.'
+          }
+
           $test = Join-Path $env:RUNNER_TEMP 'SavedDungeons.spec.lua'
           Invoke-WebRequest -Headers $headers -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/contents/tests/SavedDungeons.spec.lua?ref=$env:GITHUB_SHA" -OutFile $test
           $unpacked = Join-Path $env:RUNNER_TEMP 'SavedDungeons-test'
@@ -118,7 +168,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: SavedDungeons-${{ steps.version.outputs.version }}-${{ github.sha }}
-          path: ${{ runner.temp }}/SavedDungeons-${{ steps.version.outputs.version }}.zip
+          path: |
+            ${{ runner.temp }}/SavedDungeons-${{ steps.version.outputs.version }}.zip
+            ${{ runner.temp }}/SavedDungeons-v${{ steps.version.outputs.version }}-forever.zip
+            ${{ runner.temp }}/release.json
           if-no-files-found: error
 
       - name: Publish release
@@ -134,6 +187,8 @@ jobs:
             'X-GitHub-Api-Version' = '2022-11-28'
           }
           $zip = Join-Path $env:RUNNER_TEMP "SavedDungeons-$env:VERSION.zip"
+          $wowupZip = Join-Path $env:RUNNER_TEMP "SavedDungeons-v$env:VERSION-forever.zip"
+          $manifest = Join-Path $env:RUNNER_TEMP 'release.json'
           $tag = "v$env:VERSION"
           $ref = Invoke-WebRequest -Headers $headers -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tag" -SkipHttpErrorCheck
           if ($ref.StatusCode -eq 200) {
@@ -148,18 +203,45 @@ jobs:
           $existing = Invoke-WebRequest -Headers $headers -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" -SkipHttpErrorCheck
           if ($existing.StatusCode -eq 200) {
             $release = $existing.Content | ConvertFrom-Json
-            if ($release.draft -or $release.prerelease -or -not ($release.assets | Where-Object {
+            if ($release.draft -or $release.prerelease) {
+              throw "Release $tag is not published."
+            }
+            $baseZip = $release.assets | Where-Object {
               $_.name -eq "SavedDungeons-$env:VERSION.zip" -and $_.state -eq 'uploaded'
-            })) {
+            }
+            if (-not $baseZip) {
               throw "Release $tag already exists but is not published with its ZIP."
             }
-            Write-Host "Release $tag already exists; its tested build is available as an artifact."
+            $requiredAssets = @(
+              @{ name = "SavedDungeons-v$env:VERSION-forever.zip"; path = $wowupZip },
+              @{ name = 'release.json'; path = $manifest }
+            )
+            $missingAssets = @()
+            foreach ($asset in $requiredAssets) {
+              $existingAsset = @($release.assets | Where-Object { $_.name -eq $asset.name })
+              if ($existingAsset.Count -eq 0) {
+                $missingAssets += $asset
+              } elseif ($existingAsset.Count -ne 1 -or $existingAsset[0].state -ne 'uploaded') {
+                throw "Release $tag has an invalid asset named $($asset.name)."
+              }
+            }
+            if ($missingAssets.Count -gt 0) {
+              $paths = @($missingAssets | ForEach-Object { $_.path })
+              $uploadArgs = @('release', 'upload', $tag) + $paths + @('--repo', $env:GITHUB_REPOSITORY)
+              gh @uploadArgs
+              if ($LASTEXITCODE -ne 0) {
+                throw "Failed to add WowUp assets to release $tag."
+              }
+              Write-Host "Added missing WowUp assets to existing release $tag."
+            } else {
+              Write-Host "Release $tag already has all tested assets."
+            }
             return
           } elseif ($existing.StatusCode -ne 404) {
             throw "Could not check release $tag (HTTP $($existing.StatusCode))."
           }
 
-          gh release create $tag $zip --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "SavedDungeons $env:VERSION" --generate-notes
+          gh release create $tag $zip $wowupZip $manifest --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "SavedDungeons $env:VERSION" --generate-notes
           if ($LASTEXITCODE -ne 0) {
             throw "Failed to publish release $tag."
           }

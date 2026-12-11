@@ -3,6 +3,11 @@
 Every change to SavedDungeons gets its own version. The last number goes up by
 one each time.
 
+## 1.1.21
+
+- GitHub releases now include a WowUp `release.json` and a WoW: Forever ZIP.
+  The standard install ZIP remains unchanged.
+
 ## 1.1.20
 
 - Dungeon boss and Real counts now change color based on the percentage of
