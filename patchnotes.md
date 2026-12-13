@@ -3,6 +3,16 @@
 Every change to SavedDungeons gets its own version. The last number goes up by
 one each time.
 
+## 1.1.23
+
+- Below the list, **Reals collected today** adds up the Reals you picked up
+  today in every dungeon, also those outside your level range.
+- Added a separate **Raids** section for Hyjal Summit, The Barrow Deeps and
+  Onyxia's Lair at level 60. Their saved bosses are read from the game's raid
+  saves, also under the game's encounter names such as "Priestess of the
+  Eclipse", and stay until the raid lockout ends instead of the daily reset.
+  A raid boss kill asks the game for the raid save right away.
+
 ## 1.1.22
 
 - Release ZIP filenames now identify their use: `-curse.zip` for CurseForge

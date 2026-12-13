@@ -1,7 +1,9 @@
--- The dungeons of WoW Forever: instance is the map ID used to read saved encounters. Each boss:
+-- The dungeons and raids of WoW Forever: instance is the map ID used to read saved encounters,
+-- raid marks a raid. Each boss:
 --   npcs      the NPCs of the fight; seeing any of them dead counts as the kill,
 --             and the first one is what the kill is saved under
 --   enc       the game's encounter IDs for the fight
+--   aliases   other names the game gives the fight, for example in a raid save
 --   reals     Tarnished Undermine Reals it gives, once a day (left out: none)
 --   rare / optional   listed, but left out of the dungeon's count
 local _, ns = ...
@@ -348,5 +350,35 @@ ns.dungeons = {
         { name = "Warchief Rend Blackhand", npcs = { 10429 }, enc = { 278, 3063 }, reals = 1 },
         { name = "The Beast", npcs = { 10430 }, enc = { 279, 3068 }, reals = 1 },
         { name = "General Drakkisath", npcs = { 10363 }, enc = { 280, 3069 }, reals = 3 },
+    } },
+
+    -- Raids keep their own lockout, which can last past the daily reset.
+    { name = "Hyjal Summit", instance = 2981, raid = true, min = 60, max = 60, bosses = {
+        { name = "Bandalar", npcs = { 249790 }, enc = { 3337 }, aliases = { "Bandalar, Summit Guardian" } },
+        { name = "Time-Lost Battalion", npcs = { 250080, 250081, 261790 }, enc = { 3339 } },
+        { name = "Old Gloomlurker", npcs = { 250070 }, enc = { 3338 } },
+        { name = "Kathris the Haunted", npcs = { 250077 }, enc = { 3346 } },
+        { name = "Elder Minderel", npcs = { 253861 }, enc = { 3342 }, aliases = { "The Restoration of Ala'ro" } },
+        { name = "Council of Thorns", npcs = { 250082 }, enc = { 3347 } },
+        { name = "The Wild King", npcs = { 256409 }, enc = { 3349 } },
+        { name = "Ancient of Decay", npcs = { 250076 }, enc = { 3344 } },
+        { name = "Sylvestris Dusksong", npcs = { 257638 }, enc = { 3340 }, aliases = { "Sylvestris and Stormwraith" } },
+        { name = "Gharalis the Abyssal", npcs = { 250075 }, enc = { 3345 } },
+        { name = "Anara Chillwind", npcs = { 249787 }, enc = { 3341 }, aliases = { "Priestess of the Eclipse" } },
+        { name = "Tracker Stillwind", npcs = { 250074 }, enc = { 3343 } },
+        { name = "Nythus the Dreambound", npcs = { 250078 }, enc = { 3348 } },
+    } },
+    { name = "The Barrow Deeps", instance = 3052, raid = true, min = 60, max = 60, bosses = {
+        { name = "Chillhowl", npcs = { 259867 }, enc = { 3491 } },
+        { name = "Khalith the Dreadspinner", npcs = { 259902 }, enc = { 3489 } },
+        { name = "Amethrax", npcs = { 259907 }, enc = { 3484 } },
+        { name = "Ravus and Darlissa", npcs = { 259905 } },
+        { name = "Elder Tangleclaw", npcs = { 259904 }, enc = { 3486 } },
+        { name = "Well of Sorrow", npcs = { 259866 }, enc = { 3483 } },
+        { name = "Del'lynar Songwood", npcs = { 259911 } },
+        { name = "Sonya Darkhallow", npcs = { 278397 } },
+    } },
+    { name = "Onyxia's Lair", instance = 249, raid = true, min = 60, max = 60, bosses = {
+        { name = "Onyxia", npcs = { 10184 }, enc = { 1084 } },
     } },
 }

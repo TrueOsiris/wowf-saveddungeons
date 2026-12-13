@@ -41,10 +41,20 @@ dungeon and its bosses appear beside the list:
 Rare and optional bosses are in the list but are not counted, so a dungeon can
 be complete without them. Killing one still turns the dungeon name yellow.
 
-Below the list you see how many Reals you carry and how long until the daily
-reset. When you carry the maximum, the addon tells you, because any further
-Real would be lost. Your carried total is **green below 100**, **yellow from
-100 through 125**, and **red above 125**.
+Below the list you see how many Reals you carry, how many you collected today
+and how long until the daily reset. The daily total counts every dungeon, also
+the ones not listed for your level. When you carry the maximum, the addon tells
+you, because any further Real would be lost. Your carried total is **green
+below 100**, **yellow from 100 through 125**, and **red above 125**.
+
+## Raids
+
+At level 60, raids appear in their own **Raids** section below the dungeons:
+Hyjal Summit, The Barrow Deeps and Onyxia's Lair. Their bosses come from the
+game's raid saves and stay killed until the raid lockout ends, not just until
+the daily reset.
+Whether raid bosses give Reals is not known yet; if one does, the addon learns
+it as soon as you pick one up.
 
 ## Good to know
 
@@ -59,7 +69,8 @@ Real would be lost. Your carried total is **green below 100**, **yellow from
   carried total.
 - Only recognizable bosses reported by the game can be imported. If a save
   has no individual boss information, it cannot fill in the boss list.
-- Everything is kept per character and starts over at the daily reset.
+- Everything is kept per character. Dungeon progress starts over at the daily
+  reset; raid progress follows the game's raid lockout.
 - If a boss gives a Real the addon did not know about, it remembers that from
   then on.
 

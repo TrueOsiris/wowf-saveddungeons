@@ -296,6 +296,7 @@ do
     local at60, at20 = names(ns.DungeonsForLevel(60)), names(ns.DungeonsForLevel(20))
     assert(at60["Blackrock Depths"] and at60["Scholomance"] and not at60["The Deadmines"])
     assert(at20["The Deadmines"] and not at20["Blackrock Depths"])
+    assert(not at20["Hyjal Summit"] and not at20["The Barrow Deeps"] and not at20["Onyxia's Lair"])
     assert(#ns.DungeonsForLevel(5) == 0)
 end
 
@@ -503,15 +504,22 @@ do
     for index, b in ipairs(entry.bosses) do original[index] = b end
     hover(SavedDungeonsMinimapButton)
 
-    local previous, count = "", 0
+    local previousDungeon, previousRaid, count = "", "", 0
     for _, frame in ipairs(frames) do
         if frame.parent == SavedDungeonsPopout and frame.kind == "Button" and frame.shown and frame.dungeon then
             local current = frame.name.text:lower()
-            assert(previous <= current, "dungeon list is not alphabetical")
-            previous, count = current, count + 1
+            if frame.dungeon.raid then
+                assert(previousRaid <= current, "raid list is not alphabetical")
+                previousRaid = current
+            else
+                assert(previousDungeon <= current, "dungeon list is not alphabetical")
+                previousDungeon = current
+            end
+            count = count + 1
         end
     end
     assert(count == #ns.DungeonsForLevel(60))
+    assert(SavedDungeonsPopout.dungeonsHeading.shown and SavedDungeonsPopout.raidsHeading.shown)
 
     hover(rowFor(entry.name))
     local texts = SavedDungeonsBossPanel.texts
@@ -738,6 +746,62 @@ do
     assert(ns.Progress(dungeon(ns, "Blackrock Depths")) == 0)
     serverTime = serverTime + untilReset - 60
     assert(ns.Progress(dungeon(ns, "Dire Maul: East")) == 0, "imports do not outlive the daily reset")
+end
+
+-- Raid saves come from the game under their encounter names and last their whole lockout.
+do
+    local week = 7 * 86400
+    local ns = fresh({ savedInstances = {
+        { name = "Hyjal Summit", instance = 2981, locked = true, raid = true, reset = week,
+            bosses = { { "Bandalar, Summit Guardian", true }, { "Priestess of the Eclipse", true },
+                { "The Wild King", false } } },
+        { name = "Onyxia's Lair", instance = 249, locked = true, reset = week,
+            bosses = { { "Onyxia", true } } },
+    } })
+    assert(names(ns.DungeonsForLevel(60))["The Barrow Deeps"] and not names(ns.DungeonsForLevel(59))["Hyjal Summit"])
+    local bandalar = boss(ns, "Hyjal Summit", "Bandalar")
+    assert(ns.IsKilled(bandalar) and ns.IsKilled(boss(ns, "Hyjal Summit", "Anara Chillwind")))
+    assert(not ns.IsKilled(boss(ns, "Hyjal Summit", "The Wild King")))
+    assert(not ns.IsKilled(boss(ns, "Onyxia's Lair", "Onyxia")), "a dungeon save is not a raid save")
+    serverTime = serverTime + untilReset + 1
+    assert(ns.IsKilled(bandalar), "a raid save outlives the daily reset")
+    serverTime = serverTime + week
+    assert(not ns.IsKilled(bandalar))
+
+    hover(SavedDungeonsMinimapButton)
+    local row = rowFor("Hyjal Summit")
+    assert(SavedDungeonsPopout.dungeonsHeading.text == "Dungeons"
+        and SavedDungeonsPopout.raidsHeading.text == "Raids")
+    assert(row.name.text == "Hyjal Summit" and row.kills.text == "0/13" and row.reals.text == "")
+    local lastDungeon = rowFor("Upper Blackrock Spire")
+    assert(row.points[1][3] < lastDungeon.points[1][3],
+        "raid rows appear below the separately headed dungeon section")
+    hover(row)
+    assert(SavedDungeonsBossPanel.summary.text:find("^Raid, level 60%-60"))
+
+    local requests = raidRequests
+    fire("ENCOUNTER_END", 3491, "Chillhowl", 1, 10, 1)
+    assert(ns.IsKilled(boss(ns, "The Barrow Deeps", "Chillhowl")))
+    assert(raidRequests == requests + 1, "a raid kill asks the game for the raid save")
+    fire("BOSS_KILL", 227, "High Interrogator Gerstahn")
+    assert(raidRequests == requests + 1, "a dungeon kill does not")
+end
+
+-- Today's total counts every Real collected today, whatever the dungeon's level.
+do
+    local ns = fresh()
+    hover(SavedDungeonsMinimapButton)
+    assert(ns.RealsCollectedToday() == 0 and SavedDungeonsPopout.footer.text:find("Reals collected today: 0 "))
+    openLoot(realDrop(INCENDIUS, 1))
+    fire("LOOT_SLOT_CLEARED", 1)
+    openLoot(realDrop(THAURISSAN, 2))
+    fire("LOOT_SLOT_CLEARED", 1)
+    assert(SavedDungeonsPopout.footer.text:find("Reals collected today: 3 "), "the open list updates at once")
+    playerLevel = 20
+    hover(SavedDungeonsMinimapButton)
+    assert(not rowFor("Blackrock Depths") and SavedDungeonsPopout.footer.text:find("Reals collected today: 3 "))
+    serverTime = serverTime + untilReset
+    assert(ns.RealsCollectedToday() == 0, "the daily reset starts the total over")
 end
 
 -- The balance changes color exactly at 100 and above 125, even while already hovering.

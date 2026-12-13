@@ -15,6 +15,7 @@ ns.REAL_ICON = "Interface\\AddOns\\" .. addonName .. "\\img\\tarnished-undermine
 
 local db, char
 local bossByNpc, bossByEncounter, bossByName = {}, {}, {}
+local raidBosses = {}
 local realSlots = {}
 local lootClosedAt
 local realsOwned
@@ -34,6 +35,7 @@ end
 for _, dungeon in ipairs(ns.dungeons) do
     for _, boss in ipairs(dungeon.bosses) do
         boss.id = boss.npcs[1]
+        raidBosses[boss] = dungeon.raid == true
         for _, npc in ipairs(boss.npcs) do
             bossByNpc[npc] = boss
         end
@@ -41,6 +43,9 @@ for _, dungeon in ipairs(ns.dungeons) do
             bossByEncounter[encounter] = boss
         end
         bossByName[normalize(boss.name)] = boss
+        for _, alias in ipairs(boss.aliases or {}) do
+            bossByName[normalize(alias)] = boss
+        end
     end
 end
 
@@ -97,29 +102,59 @@ function ns.Progress(dungeon)
     return killed, total, realsLooted, realsTotal
 end
 
+-- Every dungeon counts here, not only the ones listed for the character's level.
+function ns.RealsCollectedToday()
+    local collected = 0
+    for _, dungeon in ipairs(ns.dungeons) do
+        for _, boss in ipairs(dungeon.bosses) do
+            if ns.IsRealLooted(boss) then
+                collected = collected + ns.Reals(boss)
+            end
+        end
+    end
+    return collected
+end
+
+local function hasName(boss, name)
+    if normalize(boss.name) == name then
+        return true
+    end
+    for _, alias in ipairs(boss.aliases or {}) do
+        if normalize(alias) == name then
+            return true
+        end
+    end
+    return false
+end
+
 function ns.SyncSavedInstances()
     wipe(char.savedKills)
     local reset = nextReset()
     for index = 1, GetNumSavedInstances() do
         local name, _, seconds, _, locked, _, _, isRaid, _, _, encounters, _, _, instanceID =
             GetSavedInstanceInfo(index)
-        seconds, encounters = plain(seconds), plain(encounters)
-        if plain(locked) == true and plain(isRaid) == false
+        seconds, encounters, isRaid = plain(seconds), plain(encounters), plain(isRaid) == true
+        if plain(locked) == true
             and type(seconds) == "number" and seconds > 0 and type(encounters) == "number" then
             local candidates = {}
             for _, dungeon in ipairs(ns.dungeons) do
-                if (dungeon.instance and dungeon.instance == plain(instanceID))
-                    or normalize(dungeon.name) == normalize(plain(name)) then
+                if (dungeon.raid == true) == isRaid and ((dungeon.instance and dungeon.instance == plain(instanceID))
+                    or normalize(dungeon.name) == normalize(plain(name))) then
                     candidates[#candidates + 1] = dungeon
                 end
             end
-            local expiry = math.min(GetServerTime() + seconds, reset)
+            -- A dungeon save is only trusted until the daily reset; a raid save lasts its whole lockout.
+            local expiry = GetServerTime() + seconds
+            if not isRaid then
+                expiry = math.min(expiry, reset)
+            end
             for encounter = 1, encounters do
                 local bossName, _, killed = GetSavedInstanceEncounterInfo(index, encounter)
-                if plain(killed) == true then
+                bossName = normalize(plain(bossName))
+                if plain(killed) == true and bossName then
                     for _, dungeon in ipairs(candidates) do
                         for _, boss in ipairs(dungeon.bosses) do
-                            if normalize(boss.name) == normalize(plain(bossName)) then
+                            if hasName(boss, bossName) then
                                 char.savedKills[boss.id] = math.max(char.savedKills[boss.id] or 0, expiry)
                             end
                         end
@@ -158,6 +193,10 @@ local function markKilled(boss)
         return
     end
     char.kills[boss.id] = nextReset()
+    -- The game keeps the raid save; asking for it again brings in its full lockout.
+    if raidBosses[boss] then
+        RequestRaidInfo()
+    end
     ns.Refresh()
 end
 

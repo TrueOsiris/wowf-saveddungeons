@@ -114,7 +114,8 @@ local function showBosses(row)
     shownDungeon = dungeon
     local killed, total, _, realsTotal = ns.Progress(dungeon)
     bossPanel.title:SetText(dungeon.name)
-    bossPanel.summary:SetText(("Level %d-%d, %d/%d bosses"):format(dungeon.min, dungeon.max, killed, total))
+    bossPanel.summary:SetText(("%s %d-%d, %d/%d bosses"):format(dungeon.raid and "Raid, level" or "Level",
+        dungeon.min, dungeon.max, killed, total))
 
     local bosses = {}
     for index, boss in ipairs(dungeon.bosses) do
@@ -160,7 +161,6 @@ local function acquireRow(index)
     if not row then
         row = CreateFrame("Button", nil, popout)
         row:SetHeight(ROW_HEIGHT)
-        row:SetPoint("TOPLEFT", PADDING, -(HEADER_HEIGHT + (index - 1) * ROW_HEIGHT))
         row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         row.name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         row.name:SetPoint("LEFT", 2, 0)
@@ -173,32 +173,22 @@ local function acquireRow(index)
     return row
 end
 
-local function footerText()
-    local lines = {}
-    local owned, cap = ns.RealsOwned()
-    if owned then
-        local color = owned > 125 and "|cffff4040" or owned >= 100 and "|cffffff00" or "|cff19ff19"
-        lines[#lines + 1] = "Tarnished Undermine Reals: " .. color .. owned .. (cap and ("/" .. cap) or "") .. "|r"
-        if cap and owned >= cap then
-            lines[#lines + 1] = "|cffff4040You cannot carry more. Spend some at Pix Xizzix in Booty Bay.|r"
-        end
+local function renderSection(title, heading, entries, rowIndex, y, hasReals)
+    if #entries == 0 then
+        heading:Hide()
+        return rowIndex, y, hasReals, 0
     end
-    local seconds = ns.SecondsUntilReset()
-    if seconds then
-        lines[#lines + 1] = "Daily reset in " .. formatDuration(seconds)
-    end
-    return table.concat(lines, "\n"), #lines
-end
 
-local function refreshPopout()
-    local level = UnitLevel("player")
-    local dungeons = ns.DungeonsForLevel(level)
-    table.sort(dungeons, byName)
-    popout.level:SetText("Level " .. level)
+    heading:SetText(title)
+    heading:ClearAllPoints()
+    heading:SetPoint("TOPLEFT", PADDING, -y)
+    heading:Show()
+    y = y + LINE_HEIGHT + 2
+    local nameWidth = 0
 
-    local nameWidth, hasReals = 0, false
-    for index, dungeon in ipairs(dungeons) do
-        local row = acquireRow(index)
+    for _, dungeon in ipairs(entries) do
+        rowIndex = rowIndex + 1
+        local row = acquireRow(rowIndex)
         local killed, total, realsLooted, realsTotal = ns.Progress(dungeon)
         row.dungeon = dungeon
         row.name:SetText(dungeon.name)
@@ -221,26 +211,73 @@ local function refreshPopout()
         row.reals:SetTextColor(unpack(numberColor))
         hasReals = hasReals or realsTotal > 0
         nameWidth = math.max(nameWidth, row.name:GetStringWidth())
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", PADDING, -y)
         row:Show()
+        y = y + ROW_HEIGHT
     end
-    for index = #dungeons + 1, #rows do
+
+    return rowIndex, y + 4, hasReals, nameWidth
+end
+
+local function footerText()
+    local lines = {}
+    local owned, cap = ns.RealsOwned()
+    if owned then
+        local color = owned > 125 and "|cffff4040" or owned >= 100 and "|cffffff00" or "|cff19ff19"
+        lines[#lines + 1] = "Tarnished Undermine Reals: " .. color .. owned .. (cap and ("/" .. cap) or "") .. "|r"
+        if cap and owned >= cap then
+            lines[#lines + 1] = "|cffff4040You cannot carry more. Spend some at Pix Xizzix in Booty Bay.|r"
+        end
+    end
+    lines[#lines + 1] = "Reals collected today: " .. ns.RealsCollectedToday() .. " " .. COIN
+    local seconds = ns.SecondsUntilReset()
+    if seconds then
+        lines[#lines + 1] = "Daily reset in " .. formatDuration(seconds)
+    end
+    return table.concat(lines, "\n"), #lines
+end
+
+local function refreshPopout()
+    local level = UnitLevel("player")
+    local dungeons, raids = {}, {}
+    for _, entry in ipairs(ns.DungeonsForLevel(level)) do
+        local section = entry.raid and raids or dungeons
+        section[#section + 1] = entry
+    end
+    table.sort(dungeons, byName)
+    table.sort(raids, byName)
+    popout.level:SetText("Level " .. level)
+
+    local nameWidth, hasReals = 0, false
+    local rowIndex = 0
+    local y = HEADER_HEIGHT
+    local sectionWidth
+    rowIndex, y, hasReals, sectionWidth =
+        renderSection("Dungeons", popout.dungeonsHeading, dungeons, rowIndex, y, hasReals)
+    nameWidth = math.max(nameWidth, sectionWidth)
+    rowIndex, y, hasReals, sectionWidth =
+        renderSection("Raids", popout.raidsHeading, raids, rowIndex, y, hasReals)
+    nameWidth = math.max(nameWidth, sectionWidth)
+    for index = rowIndex + 1, #rows do
         rows[index]:Hide()
     end
-    popout.empty:SetShown(#dungeons == 0)
+    popout.empty:SetShown(rowIndex == 0)
 
     local footer, footerLines = footerText()
     popout.footer:SetText(footer)
     local realsColumn = hasReals and REALS_COLUMN or 0
     local width = math.max(nameWidth + COLUMN_GAP + KILLS_COLUMN + realsColumn,
         popout.title:GetStringWidth() + COLUMN_GAP + popout.level:GetStringWidth(),
-        popout.empty:GetStringWidth(), popout.footer:GetStringWidth())
-    for index = 1, #dungeons do
+        popout.empty:GetStringWidth(), popout.dungeonsHeading:GetStringWidth(),
+        popout.raidsHeading:GetStringWidth(), popout.footer:GetStringWidth())
+    for index = 1, rowIndex do
         rows[index]:SetWidth(width)
         rows[index].kills:ClearAllPoints()
         rows[index].kills:SetPoint("RIGHT", -2 - realsColumn, 0)
     end
     popout:SetSize(width + PADDING * 2,
-        HEADER_HEIGHT + math.max(#dungeons, 1) * ROW_HEIGHT + footerLines * 12 + PADDING + 8)
+        math.max(y, HEADER_HEIGHT + ROW_HEIGHT) + footerLines * 12 + PADDING + 8)
 end
 
 -- Fill the list for a new owner. Whoever calls this places and shows it.
@@ -272,7 +309,9 @@ local function createPopout()
     popout.level:SetPoint("TOPRIGHT", -PADDING, -PADDING - 1)
     popout.empty = popout:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     popout.empty:SetPoint("TOPLEFT", PADDING, -HEADER_HEIGHT)
-    popout.empty:SetText("No dungeons for your level yet.")
+    popout.empty:SetText("No dungeons or raids for your level yet.")
+    popout.dungeonsHeading = popout:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    popout.raidsHeading = popout:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     popout.footer = popout:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     popout.footer:SetPoint("BOTTOMLEFT", PADDING, PADDING)
     popout.footer:SetJustifyH("LEFT")
