@@ -3,6 +3,11 @@
 Every change to SavedDungeons gets its own version. The last number goes up by
 one each time.
 
+## 1.1.25
+
+- Added LibDataBroker support for broker displays, with current-level boss
+  progress, a tooltip and click-to-open dungeon list.
+
 ## 1.1.24
 
 - Ready for WoW Forever 1.60.2: the addon is marked for both 1.60.1 and 1.60.2,

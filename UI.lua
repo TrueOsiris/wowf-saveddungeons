@@ -21,9 +21,10 @@ local SKULL = "|TInterface\\TargetingFrame\\UI-TargetingFrame-Skull:14:14|t"
 local COIN = "|T" .. ns.REAL_ICON .. ":12:12|t"
 local TICK = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14|t"
 
-local popout, bossPanel, minimapButton, iconLibrary, minimapCheckbox
+local popout, bossPanel, minimapButton, iconLibrary, minimapCheckbox, brokerObject
 local rows, bossLines = {}, {}
 local shownDungeon
+local brokerRefreshScheduled
 
 local function byName(a, b)
     return a.name:lower() < b.name:lower()
@@ -343,7 +344,36 @@ local function createPopout()
     bossPanel.legend:SetPoint("BOTTOMLEFT", PADDING, PADDING)
 end
 
+local function brokerProgress()
+    local killed, total = 0, 0
+    for _, dungeon in ipairs(ns.DungeonsForLevel(UnitLevel("player"))) do
+        local dungeonKilled, dungeonTotal = ns.Progress(dungeon)
+        killed = killed + dungeonKilled
+        total = total + dungeonTotal
+    end
+    return killed, total
+end
+
+local function scheduleBrokerRefresh()
+    if not brokerObject or brokerRefreshScheduled then
+        return
+    end
+    local seconds = ns.SecondsUntilReset()
+    if seconds then
+        brokerRefreshScheduled = true
+        C_Timer.After(seconds + 1, function()
+            brokerRefreshScheduled = false
+            ns.Refresh()
+            scheduleBrokerRefresh()
+        end)
+    end
+end
+
 function ns.Refresh()
+    if brokerObject then
+        local killed, total = brokerProgress()
+        brokerObject.text = ("%d/%d"):format(killed, total)
+    end
     if not popout:IsShown() then
         return
     end
@@ -454,13 +484,37 @@ end
 -- Most setups have LibDBIcon, the library nearly every addon makes its minimap button with.
 -- A button made by it is one that minimap addons such as SexyMap know how to place and show.
 function ns.CreateMinimapButton()
+    local dataBroker = LibStub and LibStub("LibDataBroker-1.1", true)
+    if dataBroker and not brokerObject then
+        brokerObject = {
+            type = "data source",
+            label = TITLE,
+            text = "0/0",
+            icon = ns.REAL_ICON,
+            OnEnter = showPopoutAt,
+            OnClick = function(frame, button)
+                if button == "LeftButton" then
+                    showPopoutAt(frame)
+                end
+            end,
+            OnTooltipShow = function(tooltip)
+                local killed, total = brokerProgress()
+                tooltip:AddLine(TITLE)
+                tooltip:AddLine(("%d/%d bosses completed for your level"):format(killed, total))
+            end,
+        }
+        dataBroker:NewDataObject(TITLE, brokerObject)
+    end
+
     iconLibrary = LibStub and LibStub("LibDBIcon-1.0", true)
     if iconLibrary then
-        iconLibrary:Register(TITLE, { icon = ns.REAL_ICON, OnEnter = showPopoutAt }, ns.db.minimap)
+        iconLibrary:Register(TITLE, brokerObject or { icon = ns.REAL_ICON, OnEnter = showPopoutAt }, ns.db.minimap)
     else
         createOwnMinimapButton()
     end
     ns.UpdateMinimapButton()
+    ns.Refresh()
+    scheduleBrokerRefresh()
 end
 
 -- Titan Panel shows the list for us: it decides when a plugin may show its popup and where.

@@ -335,6 +335,10 @@ function handlers.PLAYER_ENTERING_WORLD()
     RequestRaidInfo()
 end
 
+function handlers.PLAYER_LEVEL_UP()
+    ns.Refresh()
+end
+
 handlers.UPDATE_INSTANCE_INFO = ns.SyncSavedInstances
 
 function handlers.ENCOUNTER_END(encounterID, name, _, _, success)

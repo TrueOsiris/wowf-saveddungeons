@@ -56,6 +56,13 @@ the daily reset.
 Whether raid bosses give Reals is not known yet; if one does, the addon learns
 it as soon as you pick one up.
 
+## Broker bars
+
+SavedDungeons publishes a LibDataBroker data source when a broker display
+provides LibDataBroker. Displays such as Bazooka or ChocolateBar can show its
+icon and today's completed-boss count for your level. Hover the item to open
+the dungeon list; left-click also opens it.
+
 ## Good to know
 
 - SavedDungeons keeps track by itself: it notices when a boss dies and when you

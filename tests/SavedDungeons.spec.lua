@@ -9,7 +9,7 @@ local ANUBSHIAH = "Creature-0-1-230-0-9031-0000000005"
 local SECRET = {}
 
 local serverTime, uptime, untilReset, playerLevel, realsOwned
-local units, loot, printed, titan
+local units, loot, printed, titan, dataObjects
 local frames
 local savedInstances, raidRequests, settingsCategory
 
@@ -156,7 +156,7 @@ Settings = {
 local function start(options)
     options = options or {}
     serverTime, uptime, untilReset, playerLevel, realsOwned = 1000000, 500, 3600, options.level or 60, 10
-    units, loot, printed, frames, titan = {}, { count = 0 }, {}, {}, nil
+    units, loot, printed, frames, titan, dataObjects = {}, { count = 0 }, {}, {}, nil, {}
     savedInstances, raidRequests, settingsCategory = options.savedInstances or {}, 0, nil
     timers = {}
     SlashCmdList = {}
@@ -168,21 +168,33 @@ local function start(options)
     TitanPanelButton_OnEnter, TitanPanelButton_OnClick, Titan_Menu = nil, nil, nil
     TitanPanelSavedDungeonsButton = nil
     SavedDungeonsMinimapButton, LibDBIcon10_SavedDungeons, LibStub = nil, nil, nil
-    if options.iconLibrary then
-        -- LibDBIcon as far as the addon uses it: it makes the button and shows or hides it.
-        local library = {}
-        function library:Register(name, object, db)
-            assert(object.icon, "the library refuses a button without an icon")
-            local button = CreateFrame("Button", "LibDBIcon10_" .. name, Minimap)
-            button.dataObject = object
-            button:SetScript("OnEnter", function(self) object.OnEnter(self) end)
-            button:SetShown(not db.hide)
+    if options.iconLibrary or options.libDataBroker then
+        local iconLibrary, dataBroker
+        if options.iconLibrary then
+            -- LibDBIcon as far as the addon uses it: it makes the button and shows or hides it.
+            iconLibrary = {}
+            function iconLibrary:Register(name, object, db)
+                assert(object.icon, "the library refuses a button without an icon")
+                local button = CreateFrame("Button", "LibDBIcon10_" .. name, Minimap)
+                button.dataObject = object
+                button:SetScript("OnEnter", function(self) object.OnEnter(self) end)
+                button:SetShown(not db.hide)
+            end
+            function iconLibrary:Show(name) _G["LibDBIcon10_" .. name]:Show() end
+            function iconLibrary:Hide(name) _G["LibDBIcon10_" .. name]:Hide() end
         end
-        function library:Show(name) _G["LibDBIcon10_" .. name]:Show() end
-        function library:Hide(name) _G["LibDBIcon10_" .. name]:Hide() end
+        if options.libDataBroker then
+            dataBroker = {}
+            function dataBroker:NewDataObject(name, object)
+                assert(not dataObjects[name], "the data object is registered once")
+                dataObjects[name] = object
+                return object
+            end
+        end
         LibStub = function(name, silent)
             assert(silent, "a missing library must not raise an error")
-            return name == "LibDBIcon-1.0" and library or nil
+            if name == "LibDBIcon-1.0" then return iconLibrary end
+            if name == "LibDataBroker-1.1" then return dataBroker end
         end
     end
     if options.titan then
@@ -640,6 +652,59 @@ do
     assert(not LibDBIcon10_SavedDungeons.shown, "a hidden minimap button stays hidden after a reload")
     SlashCmdList.SAVEDDUNGEONS("minimap")
     assert(LibDBIcon10_SavedDungeons.shown)
+end
+
+-- Broker support does not depend on LibDBIcon.
+do
+    fresh({ libDataBroker = true })
+    assert(dataObjects.SavedDungeons and SavedDungeonsMinimapButton,
+        "broker support does not require LibDBIcon")
+end
+
+-- Broker displays receive a data source, and the same object powers the LibDBIcon button.
+do
+    local ns = fresh({ iconLibrary = true, libDataBroker = true })
+    local object = dataObjects.SavedDungeons
+    local total = 0
+    for _, entry in ipairs(ns.DungeonsForLevel(playerLevel)) do
+        local _, dungeonTotal = ns.Progress(entry)
+        total = total + dungeonTotal
+    end
+    assert(object and object.type == "data source" and object.label == "SavedDungeons")
+    assert(object.icon == ns.REAL_ICON and object.text == "0/" .. total)
+    assert(LibDBIcon10_SavedDungeons.dataObject == object, "the minimap button uses the broker object")
+
+    units.target = { guid = INCENDIUS, dead = true }
+    fire("PLAYER_TARGET_CHANGED")
+    assert(object.text == "1/" .. total, "kills update the broker text while the popup is closed")
+
+    local tooltip = { lines = {} }
+    function tooltip:AddLine(text) self.lines[#self.lines + 1] = text end
+    object.OnTooltipShow(tooltip)
+    assert(tooltip.lines[1] == "SavedDungeons"
+        and tooltip.lines[2] == ("1/%d bosses completed for your level"):format(total))
+
+    hover(LibDBIcon10_SavedDungeons)
+    assert(SavedDungeonsPopout.shown and SavedDungeonsPopout.owner == LibDBIcon10_SavedDungeons)
+    SavedDungeonsPopout:Hide()
+    object.OnClick(LibDBIcon10_SavedDungeons, "LeftButton")
+    assert(SavedDungeonsPopout.shown, "left-click opens the dungeon list")
+
+    playerLevel = 20
+    fire("PLAYER_LEVEL_UP")
+    local level20Total = 0
+    for _, entry in ipairs(ns.DungeonsForLevel(playerLevel)) do
+        local _, dungeonTotal = ns.Progress(entry)
+        level20Total = level20Total + dungeonTotal
+    end
+    assert(object.text == "0/" .. level20Total, "level changes update the broker text")
+
+    playerLevel = 60
+    fire("PLAYER_LEVEL_UP")
+    assert(object.text == "1/" .. total, "returning to level 60 restores its progress count")
+    serverTime = serverTime + untilReset + 1
+    timers[1].callback()
+    assert(object.text == "0/" .. total, "the daily reset refreshes the broker text")
 end
 
 -- Titan Panel: an icon with the title, and the same list on hover.
