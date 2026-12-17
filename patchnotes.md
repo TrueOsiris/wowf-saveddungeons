@@ -3,6 +3,11 @@
 Every change to SavedDungeons gets its own version. The last number goes up by
 one each time.
 
+## 1.1.26
+
+- Shaper's Terrace: **Cinder**, **Bolt**, **Snowtalon** and **Vitrix** now
+  drop a Real too, so the dungeon counts 10 Reals instead of 6.
+
 ## 1.1.25
 
 - Added LibDataBroker support for broker displays, with current-level boss
