@@ -3,6 +3,12 @@
 Every change to SavedDungeons gets its own version. The last number goes up by
 one each time.
 
+## 1.1.27
+
+- Hovering the minimap icon opens the dungeon list again, without a click.
+  Since 1.1.25 it only showed a small tooltip. Broker displays now open the
+  list on hover too.
+
 ## 1.1.26
 
 - Shaper's Terrace: **Cinder**, **Bolt**, **Snowtalon** and **Vitrix** now

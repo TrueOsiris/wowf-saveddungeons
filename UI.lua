@@ -491,16 +491,13 @@ function ns.CreateMinimapButton()
             label = TITLE,
             text = "0/0",
             icon = ns.REAL_ICON,
+            -- No OnTooltipShow: LibDBIcon and broker displays prefer it over OnEnter,
+            -- and hovering must open the dungeon list.
             OnEnter = showPopoutAt,
             OnClick = function(frame, button)
                 if button == "LeftButton" then
                     showPopoutAt(frame)
                 end
-            end,
-            OnTooltipShow = function(tooltip)
-                local killed, total = brokerProgress()
-                tooltip:AddLine(TITLE)
-                tooltip:AddLine(("%d/%d bosses completed for your level"):format(killed, total))
             end,
         }
         dataBroker:NewDataObject(TITLE, brokerObject)

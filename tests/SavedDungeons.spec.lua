@@ -177,7 +177,14 @@ local function start(options)
                 assert(object.icon, "the library refuses a button without an icon")
                 local button = CreateFrame("Button", "LibDBIcon10_" .. name, Minimap)
                 button.dataObject = object
-                button:SetScript("OnEnter", function(self) object.OnEnter(self) end)
+                -- Like the real library, a tooltip handler wins over OnEnter.
+                button:SetScript("OnEnter", function(self)
+                    if object.OnTooltipShow then
+                        object.OnTooltipShow({ AddLine = function() end })
+                    elseif object.OnEnter then
+                        object.OnEnter(self)
+                    end
+                end)
                 button:SetShown(not db.hide)
             end
             function iconLibrary:Show(name) _G["LibDBIcon10_" .. name]:Show() end
@@ -678,14 +685,9 @@ do
     fire("PLAYER_TARGET_CHANGED")
     assert(object.text == "1/" .. total, "kills update the broker text while the popup is closed")
 
-    local tooltip = { lines = {} }
-    function tooltip:AddLine(text) self.lines[#self.lines + 1] = text end
-    object.OnTooltipShow(tooltip)
-    assert(tooltip.lines[1] == "SavedDungeons"
-        and tooltip.lines[2] == ("1/%d bosses completed for your level"):format(total))
-
     hover(LibDBIcon10_SavedDungeons)
-    assert(SavedDungeonsPopout.shown and SavedDungeonsPopout.owner == LibDBIcon10_SavedDungeons)
+    assert(SavedDungeonsPopout.shown and SavedDungeonsPopout.owner == LibDBIcon10_SavedDungeons,
+        "hovering the minimap button opens the dungeon list")
     SavedDungeonsPopout:Hide()
     object.OnClick(LibDBIcon10_SavedDungeons, "LeftButton")
     assert(SavedDungeonsPopout.shown, "left-click opens the dungeon list")
