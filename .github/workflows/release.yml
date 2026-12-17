@@ -78,14 +78,17 @@ jobs:
 
           $toc = Get-Content -LiteralPath (Join-Path $bundle 'SavedDungeons.toc') -Raw
           $titleMatches = [regex]::Matches($toc, '(?m)^##\s*Title:\s*(.+?)\s*$')
-          $interfaceMatches = [regex]::Matches($toc, '(?m)^##\s*Interface:\s*(\d+)\s*$')
+          $interfaceMatches = [regex]::Matches($toc, '(?m)^##\s*Interface:\s*(\d+(?:\s*,\s*\d+)*)\s*$')
           if ($titleMatches.Count -ne 1 -or $interfaceMatches.Count -ne 1) {
-            throw 'SavedDungeons.toc must contain exactly one Title and one numeric Interface.'
+            throw 'SavedDungeons.toc must contain exactly one Title and one Interface line of numbers.'
           }
-          $interface = [int]$interfaceMatches[0].Groups[1].Value
-          if ($interface -lt 16000 -or $interface -ge 20000) {
-            throw "Interface $interface is not a WoW: Forever interface."
+          $interfaces = @($interfaceMatches[0].Groups[1].Value -split '\s*,\s*' | ForEach-Object { [int]$_ })
+          foreach ($value in $interfaces) {
+            if ($value -lt 16000 -or $value -ge 20000) {
+              throw "Interface $value is not a WoW: Forever interface."
+            }
           }
+          $interface = [int]($interfaces | Measure-Object -Maximum).Maximum
 
           $wowupZipName = "SavedDungeons-v$env:VERSION-wowup-forever.zip"
           $wowupZip = Join-Path $env:RUNNER_TEMP $wowupZipName

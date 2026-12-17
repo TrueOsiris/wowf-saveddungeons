@@ -63,6 +63,9 @@ it as soon as you pick one up.
 - It also asks the game for your current dungeon saves when you log in or
   reload. Completed bosses reported in those saves appear automatically,
   including kills from before you installed the addon.
+- On a Hardcore realm a dungeon stays locked for at least 24 hours. Bosses
+  from such a save stay killed after the daily reset for as long as the game
+  keeps the dungeon locked.
 - A dungeon save does not say whether you actually picked up a boss's Real.
   Yellow coin ticks and the dungeon's coin count only include pickups the
   addon witnessed. Earlier coin pickups cannot be reconstructed from your

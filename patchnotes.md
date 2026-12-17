@@ -3,6 +3,22 @@
 Every change to SavedDungeons gets its own version. The last number goes up by
 one each time.
 
+## 1.1.24
+
+- Ready for WoW Forever 1.60.2: the addon is marked for both 1.60.1 and 1.60.2,
+  so the game no longer calls it out of date after the update.
+- The Barrow Deeps now lists its hidden ninth boss, **Umbrinoth**, and counts
+  him toward the raid total.
+- Bosses that the game's saves name differently are now recognised, so they
+  are imported as killed: Ravus and Darlissa ("Torment of the Sayaad"),
+  Magmatus ("Infurnus"), The Baron ("The Butcher"), Gelihast, Arcanic Enigma
+  ("Mana Elemental"), Deathless Marrow ("Deathless Guardians"), Overlord Mugg
+  and War Handler Ashka, Izha'Rel and Tor'Rel ("Ravasaur Hunters"), Kirtonos,
+  Ras Frostwhisper and the Sunken Temple pairs.
+- Hardcore realms lock a dungeon for at least 24 hours. When your dungeon save
+  lasts past the daily reset, the addon reads it again right after the reset,
+  so those bosses stay killed without a reload.
+
 ## 1.1.23
 
 - Below the list, **Reals collected today** adds up the Reals you picked up

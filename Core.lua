@@ -19,6 +19,7 @@ local raidBosses = {}
 local realSlots = {}
 local lootClosedAt
 local realsOwned
+local resyncScheduled
 
 -- Inside instances the game hides some values from addons; a hidden value cannot be compared.
 local function plain(value)
@@ -130,6 +131,7 @@ end
 function ns.SyncSavedInstances()
     wipe(char.savedKills)
     local reset = nextReset()
+    local outlastsReset = false
     for index = 1, GetNumSavedInstances() do
         local name, _, seconds, _, locked, _, _, isRaid, _, _, encounters, _, _, instanceID =
             GetSavedInstanceInfo(index)
@@ -146,6 +148,7 @@ function ns.SyncSavedInstances()
             -- A dungeon save is only trusted until the daily reset; a raid save lasts its whole lockout.
             local expiry = GetServerTime() + seconds
             if not isRaid then
+                outlastsReset = outlastsReset or expiry > reset
                 expiry = math.min(expiry, reset)
             end
             for encounter = 1, encounters do
@@ -162,6 +165,15 @@ function ns.SyncSavedInstances()
                 end
             end
         end
+    end
+    -- Hardcore locks dungeons for at least 24 hours, so a save can still hold its bosses after
+    -- the daily reset; read it again then instead of waiting for the next login or zone change.
+    if outlastsReset and not resyncScheduled then
+        resyncScheduled = true
+        C_Timer.After(reset - GetServerTime() + 1, function()
+            resyncScheduled = false
+            RequestRaidInfo()
+        end)
     end
     ns.Refresh()
 end

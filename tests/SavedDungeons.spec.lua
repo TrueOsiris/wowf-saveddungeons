@@ -134,6 +134,12 @@ end
 function RequestRaidInfo()
     raidRequests = raidRequests + 1
 end
+local timers
+C_Timer = {
+    After = function(delay, callback)
+        timers[#timers + 1] = { delay = delay, callback = callback }
+    end,
+}
 Settings = {
     RegisterCanvasLayoutCategory = function(panel, name)
         assert(name == "SavedDungeons")
@@ -152,6 +158,7 @@ local function start(options)
     serverTime, uptime, untilReset, playerLevel, realsOwned = 1000000, 500, 3600, options.level or 60, 10
     units, loot, printed, frames, titan = {}, { count = 0 }, {}, {}, nil
     savedInstances, raidRequests, settingsCategory = options.savedInstances or {}, 0, nil
+    timers = {}
     SlashCmdList = {}
     UIParent = widget("Frame", "UIParent")
     UIParent.width, UIParent.height, UIParent.right = 1920, 1080, 1920
@@ -785,6 +792,52 @@ do
     assert(raidRequests == requests + 1, "a raid kill asks the game for the raid save")
     fire("BOSS_KILL", 227, "High Interrogator Gerstahn")
     assert(raidRequests == requests + 1, "a dungeon kill does not")
+end
+
+-- Saves name some fights differently from the boss list, and The Barrow Deeps has a hidden ninth boss.
+do
+    local ns = fresh({ savedInstances = {
+        { name = "The Barrow Deeps", instance = 3052, locked = true, raid = true, reset = 86400,
+            bosses = { { "Torment of the Sayaad", true }, { "Umbrinoth", false } } },
+        { name = "Hall of Thanes", instance = 3065, locked = true, reset = 1800,
+            bosses = { { "Infurnus", true } } },
+        { name = "Sunken Temple", instance = 109, locked = true, reset = 1800,
+            bosses = { { "Hazzas", true }, { "Jammal'an the Prophet", true } } },
+    } })
+    assert(ns.IsKilled(boss(ns, "The Barrow Deeps", "Ravus and Darlissa")))
+    assert(ns.IsKilled(boss(ns, "Hall of Thanes", "Magmatus")))
+    assert(ns.IsKilled(boss(ns, "Sunken Temple", "Morphaz & Hazzas"))
+        and ns.IsKilled(boss(ns, "Sunken Temple", "Jammal'an & Ogom")))
+    local umbrinoth = boss(ns, "The Barrow Deeps", "Umbrinoth")
+    assert(ns.IsCounted(umbrinoth) and not ns.IsKilled(umbrinoth))
+    assert(select(2, ns.Progress(dungeon(ns, "The Barrow Deeps"))) == 9)
+    fire("ENCOUNTER_END", 3488, "Umbrinoth", 1, 10, 1)
+    assert(ns.IsKilled(umbrinoth))
+end
+
+-- A Hardcore dungeon save outlasts the daily reset; the addon reads it again right after the reset.
+do
+    local ns = fresh({ level = 30, savedInstances = {
+        { name = "Gnomeregan", instance = 90, locked = true, reset = 86400,
+            bosses = { { "Grubbis", true } } },
+    } })
+    local grubbis = boss(ns, "Gnomeregan", "Grubbis")
+    assert(ns.IsKilled(grubbis) and #timers == 1 and timers[1].delay == untilReset + 1)
+    fire("UPDATE_INSTANCE_INFO")
+    assert(#timers == 1, "one pending read is enough")
+    local passed = untilReset + 1
+    serverTime = serverTime + passed
+    assert(not ns.IsKilled(grubbis))
+    local requests = raidRequests
+    untilReset = 86400 - 1
+    timers[1].callback()
+    assert(raidRequests == requests + 1)
+    savedInstances[1].reset = 86400 - passed
+    fire("UPDATE_INSTANCE_INFO")
+    assert(ns.IsKilled(grubbis), "the boss stays dead while the dungeon is still locked")
+    assert(#timers == 1, "a save ending before the next reset needs no further read")
+    serverTime = serverTime + savedInstances[1].reset
+    assert(not ns.IsKilled(grubbis))
 end
 
 -- Today's total counts every Real collected today, whatever the dungeon's level.
